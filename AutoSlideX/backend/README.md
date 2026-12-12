@@ -102,8 +102,10 @@ backend/
 
 ## API Endpoints
 
-### 1. Generate Presentation Content
-**Endpoint**: `POST /api/generate`
+Live base URL: `https://autoslidex-wvg0.onrender.com`
+
+### 1. Generate Presentation Outline (Stage 1)
+**Endpoint**: `POST /api/generate-outline`
 
 **Request Body**:
 ```json
@@ -131,8 +133,8 @@ backend/
 }
 ```
 
-### 2. Update Presentation
-**Endpoint**: `PUT /api/update`
+### 2. Update Presentation Slides
+**Endpoint**: `PUT /api/update-slides`
 
 **Request Body**:
 ```json
@@ -149,8 +151,8 @@ backend/
 }
 ```
 
-### 3. Generate PowerPoint
-**Endpoint**: `POST /api/generate_ppt`
+### 3. Generate PowerPoint (Stage 2)
+**Endpoint**: `POST /api/generate-ppt`
 
 **Request Body**:
 ```json
@@ -161,10 +163,10 @@ backend/
 }
 ```
 
-**Response**: Binary PowerPoint file
+**Response**: JSON with `download_url` (`/api/download/{presentation_id}`) and `file_path`
 
-### 4. Get Presentation Status
-**Endpoint**: `GET /api/presentations/{presentation_id}`
+### 4. Get Presentation
+**Endpoint**: `GET /api/presentation/{presentation_id}`
 
 **Response**:
 ```json
@@ -175,6 +177,14 @@ backend/
   "slides": [...]
 }
 ```
+
+### 5. Download PowerPoint
+**Endpoint**: `GET /api/download/{presentation_id}`
+
+**Response**: Binary `.pptx` PowerPoint file
+
+### 6. Health Check
+**Endpoint**: `GET /health`
 
 ## Pydantic Models
 
@@ -257,9 +267,9 @@ The system uses a fallback mechanism for Gemini models:
 curl http://localhost:8000/
 ```
 
-### Generate Presentation
+### Generate Presentation Outline
 ```bash
-curl -X POST http://localhost:8000/api/generate \
+curl -X POST http://localhost:8000/api/generate-outline \
   -H "Content-Type: application/json" \
   -d '{
     "topic": "Introduction to Python",

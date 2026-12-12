@@ -171,11 +171,13 @@ The backend API will be available at `http://localhost:8000`
 
 ## 📚 API Endpoints
 
-### Generate Presentation Content
+Live API Base URL: `https://autoslidex-wvg0.onrender.com/api`
+
+### Generate Presentation Outline (Stage 1)
 ```
-POST /api/generate
+POST /api/generate-outline
 ```
-Generate AI-powered slide content for a given topic.
+Generate slide titles and image queries for a given topic.
 
 **Request**:
 ```json
@@ -186,17 +188,17 @@ Generate AI-powered slide content for a given topic.
 }
 ```
 
-### Update Presentation
+### Update Presentation Slides
 ```
-PUT /api/update
+PUT /api/update-slides
 ```
-Modify existing presentation slides.
+Modify existing presentation slide titles.
 
-### Generate PowerPoint
+### Generate PowerPoint (Stage 2)
 ```
-POST /api/generate_ppt
+POST /api/generate-ppt
 ```
-Export the presentation as a PowerPoint file.
+Generate detailed slide content and export the presentation as a PowerPoint file.
 
 **Request**:
 ```json
@@ -207,11 +209,23 @@ Export the presentation as a PowerPoint file.
 }
 ```
 
-### Get Presentation Status
+### Get Presentation
 ```
-GET /api/presentations/{presentation_id}
+GET /api/presentation/{presentation_id}
 ```
 Retrieve presentation details and status.
+
+### Download PowerPoint
+```
+GET /api/download/{presentation_id}
+```
+Download the generated `.pptx` file.
+
+### Health Check
+```
+GET /health
+```
+Check API health status.
 
 ---
 

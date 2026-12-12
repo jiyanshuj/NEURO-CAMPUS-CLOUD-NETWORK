@@ -158,32 +158,38 @@ Now your API is accessible publicly at the ngrok URL. Share this URL with fronte
 
 ## 📡 API Endpoints
 
-### Student Management
-- `POST /students/register` - Register a new student with face images
-- `GET /students/{student_id}` - Get student information
-- `GET /students/attendance-history/{student_id}` - Get student attendance history
+Live base URL: `https://neuro-campus-cloud-network.onrender.com`
 
-### Teacher Management
-- `POST /teachers/register` - Register a new teacher
-- `GET /teachers/{teacher_id}` - Get teacher information
+### Status & Health
+- `GET /` - API overview and version info
+- `GET /health` - Service and database health check
 
-### Attendance Sessions
+### Registration
+- `POST /register/student` - Register a student with face images
+- `POST /register/teacher` - Register a teacher with face images
+- `POST /register/guest` - Register a guest with face images and auto-generated token
+
+### Face Recognition & Training
+- `POST /train` - Train face recognition model for a section/year (or teachers when omitted)
+- `POST /test` - Recognize a single face in an image
+- `POST /test-multiple` - Recognize multiple faces in an image
+
+### Attendance Sessions & Marking
 - `POST /attendance/start-session` - Start a new attendance session
-- `POST /attendance/end-session/{session_id}` - End an active session
-- `GET /attendance/active-session/{section}` - Get active session for a section
-- `POST /attendance/mark-present` - Mark a student present using face recognition
-- `POST /attendance/mark-absent/{session_id}/{student_id}` - Manually mark absent
+- `GET /attendance/active-session` - Get active session and records for a section
+- `POST /attendance/end-session` - End an active session
+- `POST /attendance/mark-present` - Mark a student present
+- `POST /attendance/mark-absent` - Manually mark a student absent
+- `POST /attendance/recognize-and-mark` - Recognize a face and mark attendance
+- `POST /attendance/recognize-multiple-and-mark` - Recognize multiple faces and mark attendance
 
 ### Attendance Reports
-- `GET /attendance/session/{session_id}` - Get attendance for a session
+- `GET /attendance/session/{session_id}` - Get attendance records for a session
+- `GET /attendance/student/{enrollment_number}` - Get student attendance history
+- `GET /attendance/subject-stats` - Get subject attendance statistics
 - `GET /attendance/daily-report` - Get daily attendance report
-- `GET /attendance/subject-stats/{subject_id}` - Get subject attendance statistics
-- `GET /attendance/low-attendance/{section}` - Get low attendance students
-
-### Face Recognition
-- `POST /recognize/single` - Recognize a single face
-- `POST /recognize/multiple` - Recognize multiple faces in an image
-- `POST /train/model` - Train face recognition model for a section
+- `GET /attendance/low-attendance` - Get low-attendance students
+- `POST /attendance/update-summary` - Update attendance summary for a student
 
 ## 🔄 Workflow
 

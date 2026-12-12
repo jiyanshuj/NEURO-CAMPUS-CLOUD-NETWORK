@@ -59,6 +59,8 @@ Once the server is running, interactive API documentation is available at:
 
 ## API Endpoints
 
+Live base URL: `https://papervista-ndp7.onrender.com`
+
 ### 1. Root Endpoint
 **GET** `/`
 
@@ -75,14 +77,13 @@ Returns a health status message.
 ### 2. Health Check
 **GET** `/health`
 
-Checks API health and lists available Gemini models.
+Lightweight health check endpoint (does not trigger external API calls).
 
 **Response:**
 ```json
 {
   "status": "healthy",
-  "api": "operational",
-  "available_models": ["gemini-2.5-flash", "gemini-3-flash", ...]
+  "api": "operational"
 }
 ```
 

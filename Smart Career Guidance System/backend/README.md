@@ -285,14 +285,18 @@ CREATE POLICY "Users can view own results" ON results
 
 ## 🔌 API Endpoints
 
+Live base URL: `https://smart-career-guidance-system-thig.onrender.com`
+
 ### Authentication Endpoints
 
 #### `POST /api/auth/sync`
-Sync Clerk user to database.
+Sync authenticated Clerk user to database.
 ```json
+Headers:
+Authorization: Bearer <jwt_token>
+
 Request:
 {
-  "clerk_id": "user_xxx",
   "email": "user@example.com",
   "name": "John Doe"
 }
@@ -349,9 +353,7 @@ Response:
       "id": "uuid",
       "question": "What is a process?",
       "options": ["Option 1", "Option 2", "Option 3", "Option 4"],
-      "correct_answer": 0,
-      "category": "os",
-      "explanation": "Explanation text"
+      "category": "os"
     }
     // ... 29 more questions
   ],

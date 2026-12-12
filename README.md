@@ -10,7 +10,7 @@
 
 Final-year B.Tech (CSE, AI & ML) major project at Shri Vaishnav Vidyapeeth Vishwavidyalaya, Indore.
 
-**Live hub:** [neuro-campus-73w8.vercel.app](https://neuro-campus-73w8.vercel.app/) | **Guest portal needs no login.**
+**Live hub:** [neuro-campus-cloud-network.vercel.app](https://neuro-campus-cloud-network.vercel.app/) | **Guest portal needs no login.**
 
 > This repository is a **standalone monorepo**. The applications below are included as regular folders, so cloning this repository gets the complete project without initializing submodules.
 
@@ -20,13 +20,13 @@ Final-year B.Tech (CSE, AI & ML) major project at Shri Vaishnav Vidyapeeth Vishw
 
 | Module | What it does | Stack | Live | Original source |
 | --- | --- | --- | --- | --- |
-| **NEURO CAMPUS** (hub) | Role-based portals, fees, library, canteen, forum links | React, Vite, Tailwind, Supabase, Clerk | [Open](https://neuro-campus-73w8.vercel.app/) | [jiyanshuj/NEURO_CAMPUS](https://github.com/jiyanshuj/NEURO_CAMPUS) |
-| **Attendance API** | Face-recognition attendance (register, train, recognize, sessions, reports) | FastAPI, face_recognition (dlib), OpenCV, Supabase, Cloudinary | n/a | [`/backend`](backend/) |
+| **NEURO CAMPUS** (hub) | Role-based portals, fees, library, canteen, forum links | React, Vite, Tailwind, Supabase, Clerk | [Open](https://neuro-campus-cloud-network.vercel.app/) | [jiyanshuj/NEURO_CAMPUS](https://github.com/jiyanshuj/NEURO_CAMPUS) |
+| **Attendance API** | Face-recognition attendance (register, train, recognize, sessions, reports) | FastAPI, OpenCV (YuNet + SFace), Supabase, Cloudinary | [API](https://neuro-campus-cloud-network.onrender.com) | [`/backend`](backend/) |
 | **Teacher Panel** | Teacher login, subjects, grades, attendance UI | React, TypeScript, Vite, Supabase | n/a | [teacher-panel](https://github.com/jiyanshuj/teacher-panel) |
-| **Smart Career Guidance** | 30-question aptitude quizzes across 6 domains, analytics, career path | React, TypeScript, Flask, Clerk, Gemini | [Open](https://smart-career-guidance-system.vercel.app/) | [repo](https://github.com/jiyanshuj/Smart-Career-Guidance-System) |
+| **Smart Career Guidance** | 30-question aptitude quizzes across 6 domains, analytics, career path | React, TypeScript, Flask, Clerk, Gemini | [Open](https://smart-career-guidance-system.vercel.app/) · [API](https://smart-career-guidance-system-thig.onrender.com/api) | [repo](https://github.com/jiyanshuj/Smart-Career-Guidance-System) |
 | **NextStep CV** | Multi-template resume builder, PDF/DOCX export | React, TypeScript, Vite, Flask, python-docx, Gemini | [Open](https://nextstep-resume.netlify.app/) | [Resume-Gen](https://github.com/jiyanshuj/Resume-Gen) |
-| **AutoSlideX** | Topic to editable outline to .pptx | React, Vite, FastAPI, python-pptx, Gemini | [Open](https://auto-slide-x.vercel.app/) | [repo](https://github.com/jiyanshuj/AutoSlideX) |
-| **PaperVista** | MST-1 / MST-2 / End-Sem question paper generator | React, Vite, FastAPI, Pydantic, Gemini | [Open](https://paper-vista-five.vercel.app/) | [repo](https://github.com/jiyanshuj/PaperVista) |
+| **AutoSlideX** | Topic to editable outline to .pptx | React, Vite, FastAPI, python-pptx, Gemini | [Open](https://auto-slide-x.vercel.app/) · [API](https://autoslidex-wvg0.onrender.com/api) | [repo](https://github.com/jiyanshuj/AutoSlideX) |
+| **PaperVista** | MST-1 / MST-2 / End-Sem question paper generator | React, Vite, FastAPI, Pydantic, Gemini | [Open](https://paper-vista-five.vercel.app/) · [API](https://papervista-ndp7.onrender.com) | [repo](https://github.com/jiyanshuj/PaperVista) |
 | **Admin Panel** | Student/teacher entry, face enrollment, subjects, fees | React, Vite, Tailwind, FastAPI | n/a | [Major-project](https://github.com/jiyanshuj/Major-project) (private or in development) |
 
 Also integrated from separate repositories: [E-Library](https://github.com/Yug-Bothra/Eliberary), [E-Canteen](https://github.com/Yug-Bothra/project), [Quiz App](https://github.com/Yug-Bothra/quizz), [FORAM (student forum)](https://github.com/Yug-Bothra/FORAM).
@@ -88,10 +88,11 @@ Data is split across several Supabase schemas rather than one monolithic databas
 **Measured recognition accuracy: 60%.** The evaluation method is not documented yet; see [Known limitations](#known-limitations). Location-based verification is a feature of the teacher flow and is not part of the API in `/backend`.
 
 <details>
-<summary><b>Attendance API endpoints</b></summary>
+<summary><b>Attendance API endpoints</b> (<code>https://neuro-campus-cloud-network.onrender.com</code>)</summary>
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
+| GET | `/`, `/health` | API status and database health check |
 | POST | `/register/student`, `/register/teacher`, `/register/guest` | Register a person with face images |
 | POST | `/train` | Train the recognition model |
 | POST | `/test`, `/test-multiple` | Recognize one or many faces in an image |
@@ -99,7 +100,7 @@ Data is split across several Supabase schemas rather than one monolithic databas
 | GET | `/attendance/active-session` | Active session and records |
 | POST | `/attendance/mark-present`, `/attendance/mark-absent` | Manual marking and overrides |
 | POST | `/attendance/recognize-and-mark`, `/attendance/recognize-multiple-and-mark` | Recognize faces and mark attendance |
-| GET | `/attendance/session/{id}`, `/attendance/student/{enrollment}` | Session and student history |
+| GET | `/attendance/session/{session_id}`, `/attendance/student/{enrollment_number}` | Session and student history |
 | GET | `/attendance/subject-stats`, `/attendance/daily-report`, `/attendance/low-attendance` | Reports |
 | POST | `/attendance/update-summary` | Recompute a student's summary |
 
@@ -111,25 +112,29 @@ Admin portal:
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/db48d263-7494-459c-83dd-e82a5d29f02e" alt="Role selection" width="100%"><br><sub><b>Role selection portal</b></sub></td>
-    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/fa6373db-deca-4921-9de3-72e15bc61167" alt="Admin sign-in" width="100%"><br><sub><b>Admin sign-in</b></sub></td>
+    <td align="center" width="50%"><img src="./NEURO_CAMPUS/images/role-selection.jpg" alt="Role selection" width="100%"><br><sub><b>Role selection portal</b></sub></td>
+    <td align="center" width="50%"><img src="./NEURO_CAMPUS/images/admin-teachers.jpg" alt="Teachers management" width="100%"><br><sub><b>Teacher management</b></sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/cde134e5-907d-4f4a-980a-a3966afd4939" alt="Teachers management" width="100%"><br><sub><b>Teacher management</b></sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/7cfa4a32-1b4f-41bd-92cf-28fc67773db3" alt="Students management" width="100%"><br><sub><b>Student management</b></sub></td>
+    <td align="center"><img src="./NEURO_CAMPUS/images/admin-students.jpg" alt="Students management" width="100%"><br><sub><b>Student management</b></sub></td>
+    <td align="center"><img src="./NEURO_CAMPUS/images/admin-subjects.jpg" alt="Subjects management" width="100%"><br><sub><b>Subject management</b></sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/1dbb6340-3894-4ba6-a8ae-7dea93075461" alt="Subjects management" width="100%"><br><sub><b>Subject management</b></sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/7a2a5994-0ecf-4020-899a-c381fce86f3c" alt="Teacher-subject assignment" width="100%"><br><sub><b>Teacher-subject assignment</b></sub></td>
+    <td align="center"><img src="./NEURO_CAMPUS/images/admin-teacher-subjects.jpg" alt="Teacher-subject assignment" width="100%"><br><sub><b>Teacher-subject assignment</b></sub></td>
+    <td align="center"><img src="./NEURO_CAMPUS/images/admin-accounts.jpg" alt="Accounts management" width="100%"><br><sub><b>Accounts management</b></sub></td>
   </tr>
 </table>
 
-Teacher, library, canteen and guest portals:
+Teacher, student, library, canteen and guest portals:
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/jiyanshuj/teacher-panel/main/images/My-subject.png" alt="Teaching subjects" width="100%"><br><sub><b>Teacher: subjects and classes</b></sub></td>
-    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/jiyanshuj/teacher-panel/main/images/Attendance.png" alt="Face recognition attendance" width="100%"><br><sub><b>Teacher: face-recognition attendance</b></sub></td>
+    <td align="center" width="50%"><img src="./NEURO_CAMPUS/images/student-dashboard.jpg" alt="Student dashboard" width="100%"><br><sub><b>Student: dashboard and quick access</b></sub></td>
+    <td align="center" width="50%"><img src="./NEURO_CAMPUS/images/student-accounts.jpg" alt="Student fees and UPI payments" width="100%"><br><sub><b>Student: fees and UPI payments</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="./NEURO_CAMPUS/images/teacher-dashboard.jpg" alt="Teacher dashboard" width="100%"><br><sub><b>Teacher: dashboard and quick access</b></sub></td>
+    <td align="center" width="50%"><img src="./NEURO_CAMPUS/images/teacher-attendance.jpg" alt="Face recognition attendance" width="100%"><br><sub><b>Teacher: face-recognition attendance</b></sub></td>
   </tr>
   <tr>
     <td align="center"><img src="https://github.com/user-attachments/assets/bf4c10d7-0578-4ed3-97d2-731494665f0e" alt="E-Library home" width="100%"><br><sub><b>E-Library home</b></sub></td>
