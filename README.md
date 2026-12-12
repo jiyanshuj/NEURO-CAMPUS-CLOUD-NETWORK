@@ -12,13 +12,13 @@ Final-year B.Tech (CSE, AI & ML) major project at Shri Vaishnav Vidyapeeth Vishw
 
 **Live hub:** [neuro-campus-73w8.vercel.app](https://neuro-campus-73w8.vercel.app/) | **Guest portal needs no login.**
 
-> This repository is an **umbrella repo**. Each application lives in its own repository and is pinned here as a git submodule.
+> This repository is a **standalone monorepo**. The applications below are included as regular folders, so cloning this repository gets the complete project without initializing submodules.
 
 ---
 
 ## What's in the suite
 
-| Module | What it does | Stack | Live | Source |
+| Module | What it does | Stack | Live | Original source |
 | --- | --- | --- | --- | --- |
 | **NEURO CAMPUS** (hub) | Role-based portals, fees, library, canteen, forum links | React, Vite, Tailwind, Supabase, Clerk | [Open](https://neuro-campus-73w8.vercel.app/) | [jiyanshuj/NEURO_CAMPUS](https://github.com/jiyanshuj/NEURO_CAMPUS) |
 | **Attendance API** | Face-recognition attendance (register, train, recognize, sessions, reports) | FastAPI, face_recognition (dlib), OpenCV, Supabase, Cloudinary | n/a | [`/backend`](backend/) |
@@ -29,7 +29,7 @@ Final-year B.Tech (CSE, AI & ML) major project at Shri Vaishnav Vidyapeeth Vishw
 | **PaperVista** | MST-1 / MST-2 / End-Sem question paper generator | React, Vite, FastAPI, Pydantic, Gemini | [Open](https://paper-vista-five.vercel.app/) | [repo](https://github.com/jiyanshuj/PaperVista) |
 | **Admin Panel** | Student/teacher entry, face enrollment, subjects, fees | React, Vite, Tailwind, FastAPI | n/a | [Major-project](https://github.com/jiyanshuj/Major-project) (private or in development) |
 
-Also integrated, in separate repositories: [E-Library](https://github.com/Yug-Bothra/Eliberary), [E-Canteen](https://github.com/Yug-Bothra/project), [Quiz App](https://github.com/Yug-Bothra/quizz), [FORAM (student forum)](https://github.com/Yug-Bothra/FORAM).
+Also integrated from separate repositories: [E-Library](https://github.com/Yug-Bothra/Eliberary), [E-Canteen](https://github.com/Yug-Bothra/project), [Quiz App](https://github.com/Yug-Bothra/quizz), [FORAM (student forum)](https://github.com/Yug-Bothra/FORAM).
 
 ## Try it
 
@@ -165,9 +165,8 @@ AI tools:
 ## Run locally
 
 ```bash
-git clone --recurse-submodules https://github.com/jiyanshuj/NEURO-CAMPUS-CLOUD-NETWORK.git
-cd NEURO-CAMPUS-CLOUD-NETWORK
-git submodule update --init --recursive   # if you cloned without the flag
+git clone https://github.com/jiyanshuj/Major-project.git
+cd Major-project
 ```
 
 Each front end is its own project; see its README. Typical flow:

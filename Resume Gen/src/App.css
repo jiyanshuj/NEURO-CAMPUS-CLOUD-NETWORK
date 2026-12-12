@@ -1,0 +1,543 @@
+/* ─────────────────────────────────────────────
+   Base & Reset
+───────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #0f1117;
+  --surface:   #1a1d27;
+  --surface2:  #22263a;
+  --border:    #2e3348;
+  --text:      #e8eaf0;
+  --muted:     #7b8099;
+  --accent:    #6e7dff;
+  --accent2:   #c4a9ff;
+  --danger:    #ff6b6b;
+  --success:   #4cde8c;
+  --radius:    10px;
+  --font:      'Inter', system-ui, -apple-system, sans-serif;
+  --nav-h:     56px;
+}
+
+/* ─────────────────────────────────────────────
+   SPA Page Routing
+───────────────────────────────────────────── */
+html, body, #root {
+  height: 100%;
+  overflow: hidden; /* only the active page scrolls */
+}
+
+.app-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Each page view occupies the full viewport */
+.page-view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  transition: opacity .35s ease, transform .35s ease;
+  will-change: transform, opacity;
+}
+
+/* Visible page */
+.page-view--active {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+  z-index: 1;
+}
+
+.page-hero {
+  overflow: hidden;
+}
+
+/* Hidden page — slides off-screen to the left */
+.page-view--hidden {
+  opacity: 0;
+  transform: translateX(-60px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* When we're on the form page, slide the form in from the right */
+.page-form .page-view--active  { transform: translateX(0); }
+.page-form .page-view--hidden  { transform: translateX(60px); }
+
+/* ─────────────────────────────────────────────
+   Form Page — full-screen container + sticky nav
+───────────────────────────────────────────── */
+.form-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: var(--bg);
+}
+
+/* Sticky top nav */
+.form-topnav {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  height: var(--nav-h);
+  padding: 0 2rem;
+  background: rgba(15, 17, 23, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.form-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: var(--font);
+  font-size: .88rem;
+  font-weight: 500;
+  padding: .4rem .9rem;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.form-back-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(110, 125, 255, .08);
+}
+
+.form-topnav-title {
+  font-size: .85rem;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+/* ─────────────────────────────────────────────
+   Resume Library
+───────────────────────────────────────────── */
+.resume-library {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: #171a24;
+}
+
+/* Three.js canvas wrapper */
+.hero-canvas-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--surface);
+}
+
+/* bookshelf component uses .bookshelf class — ensure it fills the wrapper */
+.hero-canvas-wrapper .bookshelf {
+  width: 100%;
+  height: 100%;
+}
+
+.hero-canvas-loader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--muted);
+  font-size: 14px;
+  letter-spacing: .05em;
+}
+
+.resume-library__overlay {
+  position: absolute;
+  left: clamp(1.25rem, 5vw, 5rem);
+  bottom: clamp(1.25rem, 5vw, 4rem);
+  z-index: 2;
+  display: grid;
+  gap: .75rem;
+  width: min(25rem, calc(100% - 2.5rem));
+  padding: 1.25rem 1.4rem 1.4rem;
+  background: rgba(15, 17, 23, .86);
+  border: 1px solid rgba(196, 169, 255, .28);
+  border-radius: var(--radius);
+  box-shadow: 0 1.5rem 3rem rgba(0, 0, 0, .24);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.resume-library__label {
+  color: var(--muted);
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.resume-library__title {
+  color: #fff;
+  font-size: clamp(1.25rem, 2.5vw, 1.8rem);
+  line-height: 1.15;
+}
+
+.hero-copy {
+  padding: 4rem 5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.hero-eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--accent2);
+}
+
+.hero-headline {
+  font-size: clamp(2rem, 4vw, 3.4rem);
+  font-weight: 800;
+  line-height: 1.15;
+  color: #fff;
+}
+
+.hero-accent {
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.hero-sub {
+  font-size: 1.05rem;
+  color: var(--muted);
+  max-width: 38ch;
+}
+
+.hero-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  background: var(--accent);
+  color: #fff;
+  padding: .75rem 1.75rem;
+  border-radius: 999px;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: .95rem;
+  width: fit-content;
+  transition: background .2s, transform .15s;
+}
+.hero-cta:hover { background: #5566ff; transform: translateY(-1px); }
+.hero-cta:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+  transform: none;
+}
+
+@media (max-width: 640px) {
+  .resume-library__overlay {
+    left: 1rem;
+    bottom: 1rem;
+    width: calc(100% - 2rem);
+  }
+}
+
+/* ─────────────────────────────────────────────
+   Resume Builder Layout
+───────────────────────────────────────────── */
+.resume-form-wrapper {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  min-height: 100vh;
+  align-items: start;
+  border-top: 1px solid var(--border);
+}
+
+.resume-form-panel {
+  padding: 3rem 3.5rem;
+  border-right: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
+  /* thin scrollbar */
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.resume-preview-panel {
+  padding: 3rem 3.5rem;
+  background: var(--surface);
+}
+
+.form-title {
+  font-size: 1.4rem;
+  font-weight: 700;
+  margin-bottom: 2rem;
+  color: #fff;
+}
+
+/* ─────────────────────────────────────────────
+   Form Elements
+───────────────────────────────────────────── */
+.form-fieldset {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem 1.5rem 1.5rem;
+  margin-bottom: 1.5rem;
+  background: var(--surface2);
+}
+
+.form-legend {
+  font-size: .8rem;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent2);
+  padding: 0 .4rem;
+}
+
+.form-row {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+  flex: 1;
+  min-width: 150px;
+}
+
+.form-group--narrow { flex: 0 0 90px; min-width: 90px; }
+
+.form-label {
+  font-size: .8rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.form-input,
+.form-textarea {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: .9rem;
+  padding: .55rem .75rem;
+  transition: border-color .15s;
+  width: 100%;
+  resize: vertical;
+}
+
+.form-input:focus,
+.form-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.form-input::placeholder,
+.form-textarea::placeholder { color: #3f4562; }
+
+.form-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: .75rem;
+  margin-top: .5rem;
+}
+
+.form-section-title {
+  font-size: .95rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.form-btn-add {
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  border-radius: 6px;
+  padding: .3rem .8rem;
+  font-size: .8rem;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.form-btn-add:hover { background: var(--accent); color: #fff; }
+
+.form-btn-remove {
+  background: transparent;
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  border-radius: 6px;
+  padding: .3rem .8rem;
+  font-size: .8rem;
+  cursor: pointer;
+  margin-top: .75rem;
+  transition: background .15s, color .15s;
+}
+.form-btn-remove:hover { background: var(--danger); color: #fff; }
+
+.form-actions {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  margin-top: 1.5rem;
+}
+
+.form-btn-submit {
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  padding: .75rem 2rem;
+  transition: opacity .2s, transform .15s;
+}
+.form-btn-submit:hover { opacity: .9; transform: translateY(-1px); }
+
+.form-btn-reset {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: .9rem;
+  padding: .7rem 1.25rem;
+  transition: border-color .15s, color .15s;
+}
+.form-btn-reset:hover { border-color: var(--muted); color: var(--text); }
+
+/* ─────────────────────────────────────────────
+   Resume Preview (print-like card)
+───────────────────────────────────────────── */
+.resume-preview {
+  background: #fff;
+  color: #111;
+  border-radius: 8px;
+  padding: 2.5rem 2.75rem;
+  font-family: 'Georgia', 'Times New Roman', serif;
+  font-size: .88rem;
+  line-height: 1.55;
+  box-shadow: 0 12px 40px rgba(0,0,0,.45);
+}
+
+.rp-header { margin-bottom: 1.5rem; border-bottom: 2px solid #111; padding-bottom: 1rem; }
+
+.rp-name { font-size: 1.7rem; font-weight: 700; font-family: inherit; letter-spacing: -.01em; }
+
+.rp-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1.2rem;
+  margin-top: .4rem;
+  font-size: .8rem;
+  color: #444;
+}
+.rp-contact a { color: #444; }
+
+.rp-section { margin-top: 1.25rem; }
+
+.rp-section-title {
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  border-bottom: 1px solid #ccc;
+  padding-bottom: .25rem;
+  margin-bottom: .75rem;
+  color: #333;
+  font-family: sans-serif;
+}
+
+.rp-summary { color: #222; }
+
+.rp-exp-entry { margin-bottom: 1rem; }
+.rp-exp-header { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; }
+.rp-exp-header strong { font-size: .92rem; }
+.rp-exp-company { color: #444; }
+.rp-exp-dates { color: #666; font-style: italic; font-size: .8rem; margin-left: auto; }
+
+.rp-bullets { margin-top: .4rem; padding-left: 1.25rem; color: #222; }
+.rp-bullets li { margin-bottom: .2rem; }
+
+.rp-edu-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  align-items: baseline;
+  margin-bottom: .5rem;
+}
+.rp-edu-school { color: #444; }
+.rp-edu-year { color: #666; font-style: italic; font-size: .8rem; margin-left: auto; }
+
+.rp-skills { color: #222; }
+
+.resume-generated-note {
+  margin-top: 1.5rem;
+  padding: .85rem 1.25rem;
+  background: rgba(76, 222, 140, .12);
+  border: 1px solid var(--success);
+  border-radius: 8px;
+  color: var(--success);
+  font-size: .9rem;
+  font-family: var(--font);
+}
+
+/* ─────────────────────────────────────────────
+   Responsive
+───────────────────────────────────────────── */
+@media (max-width: 900px) {
+  .resume-form-wrapper {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-copy {
+    padding: 2.5rem 1.5rem;
+  }
+
+  .resume-form-panel {
+    position: static;
+    max-height: none;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding: 2rem 1.5rem;
+  }
+
+  .resume-preview-panel {
+    padding: 2rem 1.5rem;
+  }
+}

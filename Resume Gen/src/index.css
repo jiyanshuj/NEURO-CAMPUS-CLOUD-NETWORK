@@ -1,0 +1,45 @@
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Manrope:wght@300;400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html { scroll-behavior: smooth; }
+body { margin: 0; background: #0f1117; font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif; }
+
+.display { font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; letter-spacing: -0.02em; }
+.mono { font-family: 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; font-size: 11px; }
+
+/* film grain overlay */
+.grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay; opacity: .22;
+}
+
+/* hairline underline inputs */
+.field {
+  width: 100%; background: transparent; color: inherit; font-size: 14px;
+  border: 0; border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  padding: .55rem 0; outline: none; transition: border-color .3s;
+}
+.field::placeholder { color: color-mix(in srgb, currentColor 32%, transparent); }
+.field:focus { border-bottom-color: var(--accent); }
+
+::selection { background: var(--accent, #f2b84b); color: #111; }
+html { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+
+/* staggered entrance */
+@keyframes rise { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+.rise { opacity: 0; animation: rise .9s cubic-bezier(.2,.8,.2,1) forwards; animation-delay: calc(var(--d, 0) * 110ms); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise { animation: none; opacity: 1; }
+  html { scroll-behavior: auto; }
+}
+
+@media print {
+  body * { visibility: hidden; }
+  #resume-preview, #resume-preview * { visibility: visible; }
+  #resume-preview { position: absolute; inset: 0; box-shadow: none; }
+}
