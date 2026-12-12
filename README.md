@@ -12,7 +12,7 @@ Final-year B.Tech (CSE, AI & ML) major project at Shri Vaishnav Vidyapeeth Vishw
 
 **Live hub:** [neuro-campus-cloud-network.vercel.app](https://neuro-campus-cloud-network.vercel.app/) | **Guest portal needs no login.**
 
-> This repository is a **standalone monorepo**. The applications below are included as regular folders, so cloning this repository gets the complete project without initializing submodules.
+> This repository groups independently maintained applications as Git submodules. Clone with `--recurse-submodules` to download all project folders.
 
 ---
 
@@ -27,6 +27,7 @@ Final-year B.Tech (CSE, AI & ML) major project at Shri Vaishnav Vidyapeeth Vishw
 | **NextStep CV** | Multi-template resume builder, PDF/DOCX export | React, TypeScript, Vite, Flask, python-docx, Gemini | [Open](https://nextstep-resume.netlify.app/) | [Resume-Gen](https://github.com/jiyanshuj/Resume-Gen) |
 | **AutoSlideX** | Topic to editable outline to .pptx | React, Vite, FastAPI, python-pptx, Gemini | [Open](https://auto-slide-x.vercel.app/) · [API](https://autoslidex-wvg0.onrender.com/api) | [repo](https://github.com/jiyanshuj/AutoSlideX) |
 | **PaperVista** | MST-1 / MST-2 / End-Sem question paper generator | React, Vite, FastAPI, Pydantic, Gemini | [Open](https://paper-vista-five.vercel.app/) · [API](https://papervista-ndp7.onrender.com) | [repo](https://github.com/jiyanshuj/PaperVista) |
+| **Kardivo** | Browser-based university ID card studio with print-ready PNG/PDF export | React, Vite, FastAPI, OpenCV, Pillow | [Open](https://kardivo-zeta.vercel.app/) · [API](https://kardivo.onrender.com) | [repo](https://github.com/jiyanshuj/Kardivo) |
 | **Admin Panel** | Student/teacher entry, face enrollment, subjects, fees | React, Vite, Tailwind, FastAPI | n/a | [Major-project](https://github.com/jiyanshuj/Major-project) (private or in development) |
 
 Also integrated from separate repositories: [E-Library](https://github.com/Yug-Bothra/Eliberary), [E-Canteen](https://github.com/Yug-Bothra/project), [Quiz App](https://github.com/Yug-Bothra/quizz), [FORAM (student forum)](https://github.com/Yug-Bothra/FORAM).
@@ -170,7 +171,7 @@ AI tools:
 ## Run locally
 
 ```bash
-git clone https://github.com/jiyanshuj/Major-project.git
+git clone --recurse-submodules https://github.com/jiyanshuj/Major-project.git
 cd Major-project
 ```
 
