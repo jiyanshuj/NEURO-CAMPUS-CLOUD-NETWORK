@@ -36,8 +36,8 @@ test("NEURO_CAMPUS student & teacher auth never store plaintext passwords in bro
   const teacherSupa = read("NEURO_CAMPUS/src/teacher/lib/supabase.ts");
   const teachersLogin = read("NEURO_CAMPUS/src/pages/TeachersLogin.jsx");
 
-  assert.match(studentsLogin, /trimmedNew\.length\s*<\s*6/);
-  assert.match(studentsLogin, /password:\s*_removed/);
+  assert.match(studentsLogin, /<Navigate\s+to="\/"/);
+  assert.doesNotMatch(studentsLogin, /localStorage\.setItem|sessionStorage\.setItem/);
   assert.match(drawer, /trimmedNew\.length\s*<\s*6/);
   assert.match(drawer, /password:\s*_removed/);
   assert.doesNotMatch(teacherSupa, /salary:\s*teacherData\.salary/);
