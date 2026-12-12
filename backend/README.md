@@ -40,8 +40,9 @@ backend/
 ├── train.py               # Face model training and recognition
 ├── test.py                # Face recognition testing and validation
 ├── db.py                  # Database and Supabase integration
+├── face_engine.py          # OpenCV YuNet + SFace engine (no CMake/dlib)
 ├── requirements.txt       # Python dependencies
-├── Dockerfile             # Docker containerization
+├── .python-version         # Pinned Python 3.10 runtime for Render
 ├── test_attendance.py     # Unit tests for attendance module
 ├── test_connection.py     # Database connection tests
 └── test.py                # Recognition model tests
@@ -54,40 +55,36 @@ backend/
 - Uvicorn: ASGI server
 
 **Face Recognition**
-- face_recognition: Deep learning-based facial recognition
-- dlib: Machine learning library
-- OpenCV: Computer vision operations
-- NumPy: Numerical computing
+- OpenCV (`opencv-python-headless`): YuNet face detector + SFace 128-D recognizer (no CMake/dlib)
+- Pillow & NumPy: Image decoding and numerical computing
 
 **Cloud Services**
 - Supabase: Database and file storage (PostgreSQL)
 - Cloudinary: Image hosting and CDN
 
 **Infrastructure**
-- Docker: Containerization
+- Render Free Tier (`render.yaml`): Native Python web service
 - Python 3.10+: Runtime environment
 
 ## 📦 Dependencies
 
 ```
-numpy==1.24.3
-dlib-bin==19.24.6
-face-recognition==1.2.3
-opencv-python-headless==4.8.1.78
-fastapi==0.104.1
-uvicorn[standard]==0.24.0
-python-multipart==0.0.6
-cloudinary==1.36.0
-supabase==2.3.0
-python-dotenv==1.0.0
-requests==2.31.0
+numpy>=1.24.3
+opencv-python-headless>=4.8.1.78
+pillow>=10.0.0
+fastapi>=0.104.1
+uvicorn[standard]>=0.24.0
+python-multipart>=0.0.6
+cloudinary>=1.36.0
+supabase>=2.3.0
+python-dotenv>=1.0.0
+requests>=2.31.0
 ```
 
 ## 🚀 Getting Started
 
 ### Prerequisites
 - Python 3.10 or higher
-- Docker (optional, for containerization)
 - Supabase account and credentials
 - Cloudinary account and credentials
 
@@ -149,23 +146,15 @@ Now your API is accessible publicly at the ngrok URL. Share this URL with fronte
 - The ngrok URL changes each time you restart (unless you have a paid account)
 - Useful for testing with mobile apps or remote frontends
 
-### Docker Deployment
+### Deploy to Render (Free Tier)
 
-1. **Build the Docker image**
-```bash
-docker build -t attendance-system .
-```
-
-2. **Run the container**
-```bash
-docker run -p 8000:8000 \
-  -e SUPABASE_URL=your_supabase_url \
-  -e SUPABASE_KEY=your_supabase_key \
-  -e CLOUDINARY_CLOUD_NAME=your_cloud_name \
-  -e CLOUDINARY_API_KEY=your_api_key \
-  -e CLOUDINARY_API_SECRET=your_api_secret \
-  attendance-system
-```
+1. Connect the repo to Render (`render.yaml` at repo root configures `rootDir: backend`, `plan: free`, Python `3.10.14`, and `/health`), or configure a **Web Service** manually:
+   - **Root Directory**: `backend`
+   - **Build Command**: `pip install --upgrade pip && pip install -r requirements.txt && python -c "from face_engine import check_engine_ready; assert check_engine_ready()"`
+   - **Start Command**: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+   - **Health Check Path**: `/health`
+2. Add environment variables in Render (`SUPABASE_URL`, `SUPABASE_KEY`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `ALLOWED_ORIGINS`, `ENABLE_DEBUG_ENDPOINTS=false`).
+3. Set `VITE_ATTENDANCE_API_URL` in Vercel to your Render service URL.
 
 ## 📡 API Endpoints
 

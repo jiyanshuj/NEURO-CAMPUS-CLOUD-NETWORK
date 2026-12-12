@@ -89,22 +89,22 @@ def test_cloudinary():
         return False
 
 def test_face_recognition():
-    """Test face recognition library"""
-    print("\n🔍 Testing Face Recognition Library...")
+    """Test OpenCV YuNet + SFace face recognition engine"""
+    print("\n🔍 Testing Face Recognition Engine (OpenCV YuNet + SFace)...")
     try:
-        import face_recognition
-        print("✅ face_recognition library imported successfully!")
-        
-        # Test with a simple array
+        import cv2
         import numpy as np
-        test_image = np.zeros((100, 100, 3), dtype=np.uint8)
-        print("✅ numpy working correctly")
-        
+        from face_engine import check_engine_ready
+
+        assert hasattr(cv2, "FaceDetectorYN"), "OpenCV FaceDetectorYN unavailable"
+        assert hasattr(cv2, "FaceRecognizerSF"), "OpenCV FaceRecognizerSF unavailable"
+        assert check_engine_ready(), "Failed to load YuNet / SFace ONNX weights"
+        _ = np.zeros((100, 100, 3), dtype=np.uint8)
+        print("✅ OpenCV YuNet + SFace engine loaded successfully (zero CMake/dlib)!")
         return True
-        
+
     except Exception as e:
         print(f"❌ Face recognition test failed: {e}")
-        print("   Tip: If dlib failed to install, try using DeepFace instead")
         return False
 
 def check_env_file():

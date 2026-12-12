@@ -10,7 +10,9 @@ load_dotenv()
 SUPABASE_URL = os.getenv('SUPABASE_URL')
 SUPABASE_KEY = os.getenv('SUPABASE_KEY')
 
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+supabase: Optional[Client] = (
+    create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABASE_KEY) else None
+)
 
 def ensure_bucket_exists(bucket_name: str, public: bool = True) -> bool:
     """
@@ -192,18 +194,33 @@ def get_student(enrollment_number: str) -> Optional[Dict]:
         print(f"Error getting student: {e}")
         return None
 
+def _parse_year(year: str) -> int:
+    roman_map = {
+        'I': 1, 'II': 2, 'III': 3, 'IV': 4,
+        'V': 5, 'VI': 6, 'VII': 7, 'VIII': 8
+    }
+    raw = str(year).strip()
+    try:
+        return int(raw)
+    except ValueError:
+        upper = raw.upper()
+        if upper in roman_map:
+            return roman_map[upper]
+        raise ValueError(f"Invalid year/semester value: {year}")
+
 def get_students_by_section_year(section: str, year: str) -> List[Dict]:
     """Get all students in a section and year"""
     try:
         # Make section case-insensitive by converting to uppercase
         section_upper = section.upper()
-        
+        year_int = _parse_year(year)
+
         # First try with uppercase section
-        result = supabase.table("students").select("*").eq("section", section_upper).eq("semester", int(year)).execute()
-        
+        result = supabase.table("students").select("*").eq("section", section_upper).eq("semester", year_int).execute()
+
         # If no results, try with original case
         if not result.data or len(result.data) == 0:
-            result = supabase.table("students").select("*").eq("section", section).eq("semester", int(year)).execute()
+            result = supabase.table("students").select("*").eq("section", section).eq("semester", year_int).execute()
         
         print(f"Found {len(result.data) if result.data else 0} students for section={section}, year={year}")
         return result.data if result.data else []
@@ -561,19 +578,20 @@ def delete_files_by_enrollment(enrollment_number: str) -> bool:
 def store_model_metadata(section: str, year: str, model_path: str, students_count: int) -> Optional[Dict]:
     """Store model metadata in database"""
     try:
+        year_int = _parse_year(year)
         data = {
             "section": section,
-            "year": int(year),
+            "year": year_int,
             "model_path": model_path,
             "students_count": students_count
         }
         
         # Check if model already exists
-        existing = supabase.table("models").select("*").eq("section", section).eq("year", int(year)).execute()
+        existing = supabase.table("models").select("*").eq("section", section).eq("year", year_int).execute()
         
         if existing.data:
             # Update existing
-            result = supabase.table("models").update(data).eq("section", section).eq("year", int(year)).execute()
+            result = supabase.table("models").update(data).eq("section", section).eq("year", year_int).execute()
         else:
             # Insert new
             result = supabase.table("models").insert(data).execute()
@@ -586,7 +604,8 @@ def store_model_metadata(section: str, year: str, model_path: str, students_coun
 def get_model_path(section: str, year: str) -> Optional[str]:
     """Get model path for a specific section and year"""
     try:
-        result = supabase.table("models").select("model_path").eq("section", section).eq("year", int(year)).execute()
+        year_int = _parse_year(year)
+        result = supabase.table("models").select("model_path").eq("section", section).eq("year", year_int).execute()
         return result.data[0]['model_path'] if result.data else None
     except Exception as e:
         print(f"Error getting model path: {e}")
@@ -656,7 +675,7 @@ def get_student_attendance(enrollment_number: str) -> List[Dict]:
 def health_check() -> bool:
     """Check if database connection is working"""
     try:
-        result = supabase.table("students").select("count").execute()
+        supabase.table("students").select("enrollment_number").limit(1).execute()
         return True
     except Exception as e:
         print(f"Database health check failed: {e}")

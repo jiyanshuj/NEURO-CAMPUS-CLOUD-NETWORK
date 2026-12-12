@@ -1,7 +1,11 @@
-from fastapi import FastAPI, File, UploadFile, Form, HTTPException
+from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from typing import List, Optional
 import os
+import time
+import secrets
+from collections import defaultdict
 from datetime import datetime
 import uuid
 
@@ -10,7 +14,13 @@ from db import (
     get_student_images, store_file_record,
     store_teacher_file, store_guest_file
 )
-from capture import upload_to_cloudinary, generate_guest_token
+from capture import (
+    upload_to_cloudinary,
+    generate_guest_token,
+    validate_image,
+    sanitize_path_segment,
+    MAX_IMAGE_BYTES,
+)
 from train import train_face_model
 from test import recognize_face, recognize_multiple_faces
 
@@ -56,14 +66,68 @@ def roman_to_int(roman: str) -> int:
 
 app = FastAPI(title="Face Recognition System with Attendance")
 
-# CORS configuration
+# Strict CORS configuration from environment
+ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,https://neuro-campus-73w8.vercel.app"
+    ).split(",")
+    if origin.strip()
+]
+
+ENABLE_DEBUG_ENDPOINTS = os.getenv("ENABLE_DEBUG_ENDPOINTS", "false").lower() == "true"
+RATE_LIMIT_RPM = int(os.getenv("RATE_LIMIT_RPM", "120"))
+_rate_buckets: dict[str, list[float]] = defaultdict(list)
+
+
+@app.middleware("http")
+async def security_guard_middleware(request: Request, call_next):
+    # Optional API token enforcement when ATTENDANCE_API_TOKEN is configured
+    required_token = os.getenv("ATTENDANCE_API_TOKEN")
+    if required_token and request.url.path not in ("/", "/health") and request.method != "OPTIONS":
+        provided = request.headers.get("X-API-Key") or ""
+        auth_header = request.headers.get("Authorization") or ""
+        if auth_header.startswith("Bearer "):
+            provided = auth_header.split("Bearer ", 1)[1]
+        if not secrets.compare_digest(provided, required_token):
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
+
+    # Sliding-window per-IP rate limiting (prune inactive buckets to keep RAM flat)
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    if len(_rate_buckets) > 1000:
+        stale_ips = [ip for ip, times in _rate_buckets.items() if not times or (now - times[-1]) >= 60.0]
+        for ip in stale_ips:
+            _rate_buckets.pop(ip, None)
+    bucket = [ts for ts in _rate_buckets[client_ip] if now - ts < 60.0]
+    if len(bucket) >= RATE_LIMIT_RPM:
+        _rate_buckets[client_ip] = bucket
+        return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded"})
+    bucket.append(now)
+    _rate_buckets[client_ip] = bucket
+
+    return await call_next(request)
+
+
+# Register CORSMiddleware last so it runs outermost and wraps 401/429/error responses too
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key", "ngrok-skip-browser-warning"],
 )
+
+
+async def read_validated_image(image: UploadFile) -> bytes:
+    """Read uploaded file with strict size limit and PIL image format verification."""
+    data = await image.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded image exceeds 5 MB limit")
+    if not validate_image(data):
+        raise HTTPException(status_code=400, detail="Invalid or unsupported image format (JPEG/PNG/WEBP required)")
+    return data
 
 @app.get("/")
 async def root():
@@ -97,108 +161,72 @@ async def register_student(
 ):
     """Register a new student with face images"""
     try:
-        print(f"\n=== Student Registration Request ===")
-        print(f"Name: {name}")
-        print(f"Enrollment: {enrollment_number}")
-        print(f"Email: {email}")
-        print(f"Mobile: {mobile}")
-        print(f"Fees: {fees}")
-        print(f"Section: {section}")
-        print(f"Year: {year}")
-        print(f"Branch: {branch}")
-        print(f"Images count: {len(images)}")
-        
         # Validate minimum images
-        if len(images) < 5:
-            raise HTTPException(status_code=400, detail="Minimum 5 images required")
-        
-        # Generate email if not provided
+        if len(images) < 5 or len(images) > 20:
+            raise HTTPException(status_code=400, detail="Between 5 and 20 images required")
+
         if not email:
-            email = f"{enrollment_number}@student.edu"
-            print(f"Generated email: {email}")
-        
-        # Create student record
-        print("Creating student record...")
-        
-        # Import here to avoid caching issues
+            email = f"{sanitize_path_segment(enrollment_number)}@student.edu"
+
         from db import supabase
-        
-        # Convert year/semester to integer (handles Roman numerals)
+
         try:
             semester_int = roman_to_int(year)
-            print(f"Converted semester '{year}' to {semester_int}")
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
-        # Create or update student
         try:
             student_data = {
-                "enrollment_number": enrollment_number,
-                "name": name,
-                "email": email,
+                "enrollment_number": enrollment_number.strip(),
+                "name": name.strip(),
+                "email": email.strip(),
                 "mobile_number": mobile,
                 "fees": fees,
-                "section": section.upper(),
+                "section": section.strip().upper(),
                 "semester": semester_int,
-                "branch": branch.upper()
+                "branch": branch.strip().upper()
             }
 
-            # Check if student already exists
-            existing = supabase.table("students").select("*").eq("enrollment_number", enrollment_number).execute()
+            existing = supabase.table("students").select("enrollment_number").eq("enrollment_number", enrollment_number.strip()).execute()
 
             if existing.data:
-                # Update existing student
-                print(f"Student already exists, updating record...")
-                result = supabase.table("students").update(student_data).eq("enrollment_number", enrollment_number).execute()
+                result = supabase.table("students").update(student_data).eq("enrollment_number", enrollment_number.strip()).execute()
                 student = result.data[0] if result.data else None
             else:
-                # Insert new student
                 result = supabase.table("students").insert(student_data).execute()
                 student = result.data[0] if result.data else None
 
         except Exception as db_error:
-            print(f"Database error: {db_error}")
-            raise HTTPException(status_code=400, detail=f"Database error: {str(db_error)}")
-        
+            print(f"Student registration DB error: {type(db_error).__name__}")
+            raise HTTPException(status_code=400, detail="Failed to save student record")
+
         if not student:
-            print("ERROR: Failed to create student record")
-            raise HTTPException(status_code=400, detail="Failed to create student record. Check server logs for details.")
-        
-        print(f"Student created successfully: {student}")
-        
-        # Create folder structure: enrollmentNumber_branch_year_section
-        folder_name = f"{enrollment_number}_{branch}_{year}_{section}"
-        print(f"Uploading images to folder: {folder_name}")
-        
-        # Upload images to Cloudinary
+            raise HTTPException(status_code=400, detail="Failed to create student record")
+
+        folder_name = (
+            f"{sanitize_path_segment(enrollment_number)}_"
+            f"{sanitize_path_segment(branch)}_"
+            f"{sanitize_path_segment(year)}_"
+            f"{sanitize_path_segment(section)}"
+        )
+
         uploaded_files = []
         for idx, image in enumerate(images):
-            print(f"Processing image {idx + 1}/{len(images)}...")
-            # Read image data
-            image_data = await image.read()
-            
-            # Upload to Cloudinary
+            image_data = await read_validated_image(image)
             result = upload_to_cloudinary(
                 image_data=image_data,
                 folder=folder_name,
                 filename=f"image_{idx}"
             )
-            
             if result:
-                print(f"Image {idx + 1} uploaded: {result['url']}")
-                # Store file record in database
-                file_record = store_file_record(
-                    enrollment_number=enrollment_number,
+                store_file_record(
+                    enrollment_number=enrollment_number.strip(),
                     file_type="face_image",
                     file_url=result['url'],
                     folder_path=folder_name
                 )
                 uploaded_files.append(result['url'])
-            else:
-                print(f"WARNING: Failed to upload image {idx + 1}")
-        
-        print(f"Successfully uploaded {len(uploaded_files)} images")
-        
+
         return {
             "success": True,
             "message": "Student registered successfully",
@@ -206,16 +234,12 @@ async def register_student(
             "images_uploaded": len(uploaded_files),
             "folder": folder_name
         }
-        
+
     except HTTPException:
         raise
     except Exception as e:
-        print(f"\n=== Registration Error ===")
-        print(f"Error type: {type(e).__name__}")
-        print(f"Error message: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Registration failed: {str(e)}")
+        print(f"Student registration error: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail="Registration failed")
 
 @app.post("/register/teacher")
 async def register_teacher(
@@ -228,128 +252,84 @@ async def register_teacher(
 ):
     """Register a new teacher with face images"""
     try:
-        print(f"\n=== Teacher Registration Request ===")
-        print(f"Name: {name}")
-        print(f"Teacher ID: {teacher_id}")
-        print(f"Phone: {phone}")
-        print(f"Email: {email}")
-        print(f"Salary: {salary}")
-        print(f"Images count: {len(images)}")
-
-        if len(images) < 5:
-            raise HTTPException(status_code=400, detail="Minimum 5 images required")
+        if len(images) < 5 or len(images) > 20:
+            raise HTTPException(status_code=400, detail="Between 5 and 20 images required")
 
         from db import supabase, store_teacher_file
 
-        # Prepare teacher data
         teacher_data = {
-            "teacher_id": teacher_id,
-            "teacher_name": name,
+            "teacher_id": teacher_id.strip(),
+            "teacher_name": name.strip(),
             "phone_number": phone,
             "email": email,
             "salary": salary
         }
 
         teacher = None
-
-        # Check if teacher exists by teacher_id
-        existing_by_id = supabase.table("teachers").select("*").eq("teacher_id", teacher_id).execute()
+        existing_by_id = supabase.table("teachers").select("teacher_id").eq("teacher_id", teacher_id.strip()).execute()
 
         if existing_by_id and existing_by_id.data:
-            # Teacher exists - UPDATE
-            print(f"Teacher {teacher_id} exists, overwriting data...")
             try:
-                result = supabase.table("teachers").update(teacher_data).eq("teacher_id", teacher_id).execute()
+                result = supabase.table("teachers").update(teacher_data).eq("teacher_id", teacher_id.strip()).execute()
                 teacher = result.data[0] if result.data else None
-                print(f"Teacher updated: {teacher}")
-            except Exception as update_error:
-                print(f"Update error: {update_error}")
-                raise HTTPException(status_code=400, detail=f"Failed to update teacher: {str(update_error)}")
+            except Exception:
+                raise HTTPException(status_code=400, detail="Failed to update teacher")
         else:
-            # Check if email exists with different teacher_id
             if email:
-                existing_by_email = supabase.table("teachers").select("*").eq("email", email).execute()
+                existing_by_email = supabase.table("teachers").select("teacher_id").eq("email", email).execute()
 
                 if existing_by_email and existing_by_email.data:
                     existing_teacher = existing_by_email.data[0]
                     old_teacher_id = existing_teacher.get('teacher_id')
 
-                    if old_teacher_id != teacher_id:
-                        # Email exists with different teacher_id - UPDATE that record with new teacher_id
-                        print(f"Email exists with teacher ID {old_teacher_id}, updating to new ID {teacher_id}...")
+                    if old_teacher_id != teacher_id.strip():
                         try:
                             result = supabase.table("teachers").update(teacher_data).eq("email", email).execute()
                             teacher = result.data[0] if result.data else None
-                            print(f"Teacher updated: {teacher}")
-                        except Exception as update_error:
-                            print(f"Update error: {update_error}")
-                            raise HTTPException(status_code=400, detail=f"Failed to update teacher: {str(update_error)}")
+                        except Exception:
+                            raise HTTPException(status_code=400, detail="Failed to update teacher")
                     else:
-                        # Same teacher_id and email - UPDATE
-                        result = supabase.table("teachers").update(teacher_data).eq("teacher_id", teacher_id).execute()
+                        result = supabase.table("teachers").update(teacher_data).eq("teacher_id", teacher_id.strip()).execute()
                         teacher = result.data[0] if result.data else None
                 else:
-                    # New teacher - INSERT
-                    print(f"Creating new teacher {teacher_id}...")
                     try:
                         result = supabase.table("teachers").insert(teacher_data).execute()
                         teacher = result.data[0] if result.data else None
-                        print(f"Teacher created: {teacher}")
-                    except Exception as insert_error:
-                        print(f"Insert error: {insert_error}")
-                        raise HTTPException(status_code=400, detail=f"Failed to create teacher: {str(insert_error)}")
+                    except Exception:
+                        raise HTTPException(status_code=400, detail="Failed to create teacher")
             else:
-                # No email provided - INSERT new teacher
-                print(f"Creating new teacher {teacher_id}...")
                 try:
                     result = supabase.table("teachers").insert(teacher_data).execute()
                     teacher = result.data[0] if result.data else None
-                    print(f"Teacher created: {teacher}")
-                except Exception as insert_error:
-                    print(f"Insert error: {insert_error}")
-                    raise HTTPException(status_code=400, detail=f"Failed to create teacher: {str(insert_error)}")
+                except Exception:
+                    raise HTTPException(status_code=400, detail="Failed to create teacher")
 
         if not teacher:
             raise HTTPException(status_code=400, detail="Failed to create or update teacher record")
 
-        print(f"Teacher record ready: {teacher}")
-
-        # Delete old images for this teacher (to overwrite)
-        print(f"Deleting old images for teacher {teacher_id}...")
         try:
-            supabase.table("teacher_files").delete().eq("teacher_id", teacher_id).execute()
-            print("Old images deleted")
+            supabase.table("teacher_files").delete().eq("teacher_id", teacher_id.strip()).execute()
         except Exception as delete_error:
-            print(f"Warning: Could not delete old images: {delete_error}")
+            print(f"Warning: Could not delete old teacher images: {type(delete_error).__name__}")
 
-        # Upload new images
-        folder_name = f"teacher_{teacher_id}"
+        folder_name = f"teacher_{sanitize_path_segment(teacher_id)}"
         uploaded_files = []
 
         for idx, image in enumerate(images):
-            print(f"Processing image {idx + 1}/{len(images)}...")
-            image_data = await image.read()
-
+            image_data = await read_validated_image(image)
             result = upload_to_cloudinary(
                 image_data=image_data,
                 folder=folder_name,
                 filename=f"image_{idx}"
             )
-
             if result:
-                print(f"Image {idx + 1} uploaded: {result['url']}")
-                # Store in teacher_files table
-                file_record = store_teacher_file(
-                    teacher_id=teacher_id,
+                store_teacher_file(
+                    teacher_id=teacher_id.strip(),
                     file_type="teacher_face_image",
                     file_url=result['url'],
                     folder_path=folder_name
                 )
                 uploaded_files.append(result['url'])
-            else:
-                print(f"WARNING: Failed to upload image {idx + 1}")
-
-        print(f"Successfully uploaded {len(uploaded_files)} images")
 
         return {
             "success": True,
@@ -362,12 +342,8 @@ async def register_teacher(
     except HTTPException:
         raise
     except Exception as e:
-        print(f"\n=== Teacher Registration Error ===")
-        print(f"Error type: {type(e).__name__}")
-        print(f"Error message: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"Teacher registration error: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail="Teacher registration failed")
 
 @app.post("/register/guest")
 async def register_guest(
@@ -377,41 +353,40 @@ async def register_guest(
 ):
     """Register a new guest with face images and auto-generate token"""
     try:
-        if len(images) < 5:
-            raise HTTPException(status_code=400, detail="Minimum 5 images required")
-        
-        # Generate unique guest token
+        if len(images) < 5 or len(images) > 20:
+            raise HTTPException(status_code=400, detail="Between 5 and 20 images required")
+
         guest_token = generate_guest_token()
-        
+
         guest = create_guest(
             guest_token=guest_token,
-            name=name,
+            name=name.strip(),
             duration=duration
         )
-        
+
         if not guest:
             raise HTTPException(status_code=400, detail="Failed to create guest record")
-        
-        folder_name = f"guest_{guest_token}"
-        
+
+        folder_name = f"guest_{sanitize_path_segment(guest_token)}"
+
         uploaded_files = []
         for idx, image in enumerate(images):
-            image_data = await image.read()
+            image_data = await read_validated_image(image)
             result = upload_to_cloudinary(
                 image_data=image_data,
                 folder=folder_name,
                 filename=f"image_{idx}"
             )
-            
+
             if result:
-                store_file_record(
-                    enrollment_number=guest_token,
+                store_guest_file(
+                    guest_token=guest_token,
                     file_type="guest_face_image",
                     file_url=result['url'],
                     folder_path=folder_name
                 )
                 uploaded_files.append(result['url'])
-        
+
         return {
             "success": True,
             "message": "Guest registered successfully",
@@ -419,9 +394,12 @@ async def register_guest(
             "guest_token": guest_token,
             "images_uploaded": len(uploaded_files)
         }
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"Guest registration error: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail="Guest registration failed")
 
 # =====================================================
 # TRAINING ENDPOINTS
@@ -482,10 +460,8 @@ async def train_model(
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Training error: {e}")
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"Training error: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail="Training failed")
 
 # =====================================================
 # TESTING/RECOGNITION ENDPOINTS
@@ -499,29 +475,19 @@ async def test_recognition(
 ):
     """Test face recognition on an image"""
     try:
-        print(f"\n=== Recognition Request ===")
-        print(f"Section: '{section}'")
-        print(f"Year: '{year}'")
-        
-        # Read image data
-        image_data = await image.read()
-        
-        # Perform face recognition
+        image_data = await read_validated_image(image)
         result = recognize_face(
             image_data=image_data,
             section=section,
             year=year
         )
-        
-        print(f"Recognition result: {result.get('name', 'Unknown')} - {result.get('role', 'unknown')}")
-        
         return result
 
+    except HTTPException:
+        raise
     except Exception as e:
-        print(f"Recognition error: {e}")
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"Recognition error: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail="Recognition failed")
 
 @app.post("/test-multiple")
 async def test_multiple_recognition(
@@ -531,14 +497,7 @@ async def test_multiple_recognition(
 ):
     """Test face recognition for multiple faces in an image"""
     try:
-        print(f"\n=== Multiple Recognition Request ===")
-        print(f"Section: '{section}'")
-        print(f"Year: '{year}'")
-        
-        # Read image data
-        image_data = await image.read()
-
-        # Perform multi-face recognition
+        image_data = await read_validated_image(image)
         results = recognize_multiple_faces(
             image_data=image_data,
             section=section,
@@ -551,11 +510,11 @@ async def test_multiple_recognition(
             "faces": results
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
-        print(f"Multiple recognition error: {e}")
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"Multiple recognition error: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail="Recognition failed")
 
 # =====================================================
 # ATTENDANCE SESSION ENDPOINTS
@@ -564,9 +523,9 @@ async def test_multiple_recognition(
 @app.post("/attendance/start-session")
 async def start_attendance(
     teacher_id: str = Form(...),
-    subject_id: int = Form(...),
+    subject_id: str = Form(...),
     section: str = Form(...),
-    semester: int = Form(...),
+    semester: str = Form(...),
     class_name: str = Form(...),
     duration_minutes: int = Form(60)
 ):
@@ -575,14 +534,19 @@ async def start_attendance(
     Automatically marks all students as absent
     """
     try:
+        parsed_subject_id = int(subject_id) if str(subject_id).strip().isdigit() else str(subject_id).strip()
+        try:
+            semester_int = roman_to_int(semester)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
         print(f"\n=== API: Starting Attendance ===")
-        print(f"Received: teacher_id={teacher_id}, subject_id={subject_id}, section={section}, semester={semester}")
+        print(f"Received: teacher_id={teacher_id}, subject_id={parsed_subject_id}, section={section}, semester={semester_int}")
         
         session = start_attendance_session(
             teacher_id=teacher_id,
-            subject_id=subject_id,
+            subject_id=parsed_subject_id,
             section=section,
-            semester=semester,
+            semester=semester_int,
             class_name=class_name,
             duration_minutes=duration_minutes
         )
@@ -599,12 +563,8 @@ async def start_attendance(
     except HTTPException:
         raise
     except Exception as e:
-        print(f"\n=== ERROR in start_attendance endpoint ===")
-        print(f"Error type: {type(e).__name__}")
-        print(f"Error message: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Server error: {str(e)}")
+        print(f"Error in start_attendance endpoint: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail="Failed to start attendance session")
 
 @app.get("/attendance/active-session")
 async def get_active_attendance_session(
@@ -634,7 +594,7 @@ async def get_active_attendance_session(
             }
             
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 @app.post("/attendance/end-session")
 async def end_attendance(
@@ -655,7 +615,7 @@ async def end_attendance(
             raise HTTPException(status_code=400, detail="Failed to end session")
             
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 # =====================================================
 # ATTENDANCE MARKING ENDPOINTS
@@ -689,7 +649,7 @@ async def mark_attendance_present(
             raise HTTPException(status_code=400, detail="Failed to mark attendance")
             
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 @app.post("/attendance/mark-absent")
 async def mark_attendance_absent(
@@ -712,7 +672,7 @@ async def mark_attendance_absent(
             raise HTTPException(status_code=400, detail="Failed to mark attendance")
             
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 # =====================================================
 # LIVE ATTENDANCE WITH FACE RECOGNITION
@@ -730,7 +690,11 @@ async def recognize_and_mark_attendance(
     """
     try:
         # Get active session
-        session = get_active_session(section, int(year))
+        try:
+            semester_int = roman_to_int(year)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        session = get_active_session(section, semester_int)
         
         if not session:
             return {
@@ -738,9 +702,9 @@ async def recognize_and_mark_attendance(
                 "message": "No active attendance session. Teacher must start attendance first."
             }
         
-        # Read image data
-        image_data = await image.read()
-        
+        # Read validated image data
+        image_data = await read_validated_image(image)
+
         # Perform face recognition
         recognition_result = recognize_face(
             image_data=image_data,
@@ -776,11 +740,11 @@ async def recognize_and_mark_attendance(
             "recognition": recognition_result
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
-        print(f"Error in recognize and mark: {e}")
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"Error in recognize and mark: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail="Attendance recognition failed")
 
 @app.post("/attendance/recognize-multiple-and-mark")
 async def recognize_multiple_and_mark_attendance(
@@ -794,7 +758,11 @@ async def recognize_multiple_and_mark_attendance(
     """
     try:
         # Get active session
-        session = get_active_session(section, int(year))
+        try:
+            semester_int = roman_to_int(year)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        session = get_active_session(section, semester_int)
         
         if not session:
             return {
@@ -802,9 +770,9 @@ async def recognize_multiple_and_mark_attendance(
                 "message": "No active attendance session"
             }
         
-        # Read image data
-        image_data = await image.read()
-        
+        # Read validated image data
+        image_data = await read_validated_image(image)
+
         # Recognize all faces
         recognition_results = recognize_multiple_faces(
             image_data=image_data,
@@ -841,9 +809,12 @@ async def recognize_multiple_and_mark_attendance(
             "students_marked": len(marked_students),
             "marked_students": marked_students
         }
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"Error in recognize multiple and mark: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail="Batch attendance recognition failed")
 
 # =====================================================
 # ATTENDANCE QUERY ENDPOINTS
@@ -864,7 +835,7 @@ async def get_session_attendance_records(session_id: str):
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 @app.get("/attendance/student/{enrollment_number}")
 async def get_student_attendance(
@@ -903,7 +874,7 @@ async def get_student_attendance(
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 @app.get("/attendance/subject-stats")
 async def get_subject_stats(
@@ -934,7 +905,7 @@ async def get_subject_stats(
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 @app.get("/attendance/daily-report")
 async def get_daily_report(
@@ -955,7 +926,7 @@ async def get_daily_report(
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 @app.get("/attendance/low-attendance")
 async def get_low_attendance_list(
@@ -983,7 +954,7 @@ async def get_low_attendance_list(
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 @app.post("/attendance/update-summary")
 async def update_summary(
@@ -1003,18 +974,24 @@ async def update_summary(
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 # =====================================================
 # DEBUG ENDPOINTS
 # =====================================================
 
+def _require_debug_enabled():
+    if not ENABLE_DEBUG_ENDPOINTS:
+        raise HTTPException(status_code=404, detail="Not found")
+
+
 @app.get("/debug/students")
 async def debug_students(section: str = None, year: str = None):
-    """Debug endpoint to check students in database"""
+    """Debug endpoint to check students in database (disabled by default)"""
+    _require_debug_enabled()
     try:
         from db import get_all_students, get_students_by_section_year
-        
+
         if section and year:
             students = get_students_by_section_year(section, year)
             return {
@@ -1029,29 +1006,37 @@ async def debug_students(section: str = None, year: str = None):
                 "total_count": len(students),
                 "students": students
             }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Internal server error")
+
 
 @app.get("/debug/teachers")
 async def debug_teachers():
-    """Debug endpoint to check teachers in database"""
+    """Debug endpoint to check teachers in database (disabled by default)"""
+    _require_debug_enabled()
     try:
         from db import get_all_teachers
-        
+
         teachers = get_all_teachers()
         return {
             "total_count": len(teachers),
             "teachers": teachers
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Internal server error")
+
 
 @app.get("/debug/files")
 async def debug_files(section: str = None, year: str = None):
-    """Debug endpoint to check files in database"""
+    """Debug endpoint to check files in database (disabled by default)"""
+    _require_debug_enabled()
     try:
         from db import get_images_by_section_year
-        
+
         if section and year:
             images = get_images_by_section_year(section, year)
             return {
@@ -1062,48 +1047,59 @@ async def debug_files(section: str = None, year: str = None):
             }
         else:
             return {"error": "Please provide section and year parameters"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Internal server error")
+
 
 @app.get("/debug/attendance-sessions")
 async def debug_attendance_sessions(section: str = None, semester: int = None):
-    """Debug endpoint to check attendance sessions"""
+    """Debug endpoint to check attendance sessions (disabled by default)"""
+    _require_debug_enabled()
     try:
         from db import supabase
-        
+
         query = supabase.table("attendance_sessions").select("*")
-        
+
         if section:
             query = query.eq("section", section.upper())
-        
+
         if semester:
             query = query.eq("semester", semester)
-        
+
         result = query.order("start_time", desc=True).execute()
-        
+
         return {
             "success": True,
             "count": len(result.data) if result.data else 0,
             "sessions": result.data if result.data else []
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Internal server error")
+
 
 @app.get("/debug/subjects")
 async def debug_subjects():
-    """Debug endpoint to check subjects in database"""
+    """Debug endpoint to check subjects in database (disabled by default)"""
+    _require_debug_enabled()
     try:
         from db import supabase
-        
+
         result = supabase.table("subjects").select("*").execute()
-        
+
         return {
             "success": True,
             "count": len(result.data) if result.data else 0,
             "subjects": result.data if result.data else []
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Internal server error")
+
 
 # =====================================================
 # HEALTH CHECK
@@ -1114,18 +1110,18 @@ async def health_check():
     """Health check endpoint"""
     try:
         from db import health_check as db_health_check
-        
+
         db_status = db_health_check()
-        
+
         return {
             "status": "healthy" if db_status else "unhealthy",
             "database": "connected" if db_status else "disconnected",
             "timestamp": datetime.now().isoformat()
         }
-    except Exception as e:
+    except Exception:
         return {
             "status": "unhealthy",
-            "error": str(e),
+            "database": "error",
             "timestamp": datetime.now().isoformat()
         }
 

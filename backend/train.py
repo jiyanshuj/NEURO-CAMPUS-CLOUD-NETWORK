@@ -1,10 +1,7 @@
 import os
-import pickle
-import face_recognition
+import json
 import numpy as np
 from typing import List, Dict, Optional
-import io
-from PIL import Image
 
 from db import (
     get_students_by_section_year,
@@ -16,73 +13,56 @@ from db import (
     supabase
 )
 from capture import download_from_url
+from face_engine import (
+    ENGINE_NAME,
+    bytes_to_bgr,
+    extract_faces_and_embeddings,
+)
 
 def load_image_from_url(url: str) -> Optional[np.ndarray]:
     """
-    Load image from URL and convert to numpy array for face_recognition
+    Load image from URL and convert to upright OpenCV BGR numpy array
     
     Args:
         url: Image URL
         
     Returns:
-        Image as numpy array or None
+        Image as BGR numpy array or None
     """
     try:
-        # Download image
         image_data = download_from_url(url)
-        
         if not image_data:
             return None
-        
-        # Convert to PIL Image
-        pil_image = Image.open(io.BytesIO(image_data))
-        
-        # Convert to RGB if necessary
-        if pil_image.mode != 'RGB':
-            pil_image = pil_image.convert('RGB')
-        
-        # Convert to numpy array
-        image_array = np.array(pil_image)
-        
-        return image_array
-        
+        return bytes_to_bgr(image_data)
     except Exception as e:
         print(f"Error loading image from URL: {e}")
         return None
 
 def extract_face_encodings(image_url: str, num_jitters: int = 5) -> List[np.ndarray]:
     """
-    Extract face encodings from an image URL with balanced accuracy and speed
+    Extract 128-D SFace face encodings from an image URL without CMake/dlib
     
     Args:
         image_url: URL of the image
-        num_jitters: Number of times to re-sample face (5 = good balance)
+        num_jitters: Retained for API compatibility
         
     Returns:
         List of face encodings (128-dimensional vectors)
     """
     try:
-        # Load image
         image = load_image_from_url(image_url)
-        
         if image is None:
             return []
-        
-        # Find face locations using HOG (much faster than CNN)
-        face_locations = face_recognition.face_locations(image, model="hog", number_of_times_to_upsample=1)
-        
-        if not face_locations:
+
+        faces = extract_faces_and_embeddings(image)
+        if not faces:
             print(f"No faces found in image: {image_url}")
             return []
-        
-        # Extract face encodings with balanced quality
-        # num_jitters=5: Good balance between speed and accuracy
-        encodings = face_recognition.face_encodings(image, face_locations, num_jitters=num_jitters)
-        
+
+        encodings = [emb for emb, _ in faces]
         print(f"Extracted {len(encodings)} face encoding(s) from image")
-        
         return encodings
-        
+
     except Exception as e:
         print(f"Error extracting face encodings: {e}")
         return []
@@ -170,27 +150,27 @@ def train_teacher_face_model() -> Optional[Dict]:
             if count < 5:
                 print(f"    ⚠ WARNING: Only {count} encodings. Recommend at least 5 images per teacher for accuracy")
         
-        # Create model data
+        # Create JSON-safe model data (avoids unsafe pickle serialization)
         model_data = {
-            'encodings': known_face_encodings,
+            'encodings': [enc.tolist() for enc in known_face_encodings],
             'names': known_face_names,
             'ids': known_face_ids,
             'entity_type': 'teacher',
             'teachers_count': len(teachers),
             'training_params': {
-                'num_jitters': 5,
-                'model': 'hog',
-                'upsample': 1
+                'engine': ENGINE_NAME,
+                'detector': 'yunet',
+                'recognizer': 'sface'
             }
         }
         
-        # Serialize model to bytes
+        # Serialize model to JSON bytes
         print(f"\nSerializing model...")
-        model_bytes = pickle.dumps(model_data)
+        model_bytes = json.dumps(model_data).encode('utf-8')
         print(f"Model size: {len(model_bytes) / 1024:.2f} KB")
         
         # Create model path in Supabase Storage
-        model_path = "models/teachers/model.pkl"
+        model_path = "models/teachers/model.json"
         
         # Upload to Supabase Storage
         print(f"Uploading to Supabase Storage...")
@@ -200,7 +180,13 @@ def train_teacher_face_model() -> Optional[Dict]:
         if not public_url:
             print("❌ Failed to upload model to Supabase Storage")
             return None
-        
+
+        try:
+            from test import clear_model_cache
+            clear_model_cache()
+        except Exception:
+            pass
+
         print(f"✓ Model uploaded successfully")
         print(f"Storage path: {model_path}")
         
@@ -340,9 +326,9 @@ def train_face_model(section: str, year: str) -> Optional[Dict]:
             if count < 5:
                 print(f"    ⚠ WARNING: Only {count} encodings. Recommend at least 5 images per student for accuracy")
         
-        # Create model data
+        # Create JSON-safe model data (avoids unsafe pickle serialization)
         model_data = {
-            'encodings': known_face_encodings,
+            'encodings': [enc.tolist() for enc in known_face_encodings],
             'names': known_face_names,
             'ids': known_face_ids,
             'section': section,
@@ -350,19 +336,19 @@ def train_face_model(section: str, year: str) -> Optional[Dict]:
             'entity_type': 'student',
             'students_count': len(students),
             'training_params': {
-                'num_jitters': 5,
-                'model': 'hog',
-                'upsample': 1
+                'engine': ENGINE_NAME,
+                'detector': 'yunet',
+                'recognizer': 'sface'
             }
         }
         
-        # Serialize model to bytes
+        # Serialize model to JSON bytes
         print(f"\nSerializing model...")
-        model_bytes = pickle.dumps(model_data)
+        model_bytes = json.dumps(model_data).encode('utf-8')
         print(f"Model size: {len(model_bytes) / 1024:.2f} KB")
         
         # Create model path in Supabase Storage
-        model_path = f"models/{section}_{year}/model.pkl"
+        model_path = f"models/{section}_{year}/model.json"
         
         # Upload to Supabase Storage
         print(f"Uploading to Supabase Storage...")
@@ -372,7 +358,13 @@ def train_face_model(section: str, year: str) -> Optional[Dict]:
         if not public_url:
             print("❌ Failed to upload model to Supabase Storage")
             return None
-        
+
+        try:
+            from test import clear_model_cache
+            clear_model_cache()
+        except Exception:
+            pass
+
         print(f"✓ Model uploaded successfully")
         print(f"Storage path: {model_path}")
         

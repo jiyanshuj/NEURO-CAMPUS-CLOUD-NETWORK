@@ -168,7 +168,7 @@ def mark_student_present(
             return None
         
         start_time = datetime.fromisoformat(session.data[0]['start_time'].replace('Z', '+00:00'))
-        current_time = datetime.now()
+        current_time = datetime.now(start_time.tzinfo) if start_time.tzinfo else datetime.now()
         time_diff_minutes = int((current_time - start_time).total_seconds() / 60)
         
         # Determine if student is late (more than 10 minutes after start)

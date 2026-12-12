@@ -1,0 +1,18 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Dependencies & virtual environments
+node_modules/
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Build & logs
+dist/
+dist-ssr/
+*.log
+.DS_Store
+models_cache/
