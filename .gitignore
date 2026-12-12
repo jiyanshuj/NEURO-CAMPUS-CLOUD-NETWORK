@@ -1,18 +1,32 @@
-# Environment variables
+# Environment variables and local secrets
 .env
 .env.*
 !.env.example
 
-# Dependencies & virtual environments
+# Python dependencies, environments, and generated files
+build/
+*.egg-info/
+ENV/
+.tox/
+.nox/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 node_modules/
 __pycache__/
 *.py[cod]
 venv/
 .venv/
+models_cache/
 
-# Build & logs
+# Frontend build output and logs
 dist/
 dist-ssr/
 *.log
+
+# Operating-system files
 .DS_Store
-models_cache/
+Thumbs.db
