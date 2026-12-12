@@ -4,7 +4,7 @@ Handles subject-based attendance with automatic absent marking
 """
 
 from typing import Optional, Dict, List
-from datetime import datetime, timedelta
+from datetime import datetime
 from db import supabase
 
 # =====================================================

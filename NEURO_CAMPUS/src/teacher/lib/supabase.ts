@@ -162,33 +162,6 @@ export const teacherAuth = {
         error: (err as Error).message
       };
     }
-  },
-
-  // Get teacher details - FIXED: Use consistent schema
-  async getTeacherDetails(teacherId: string) {
-    try {
-      const { data, error } = await supabase
-        .from('teachers')
-        .select('*')
-        .eq('teacher_id', teacherId)
-        .single();
-
-      if (error) {
-        console.error('Teacher details fetch error:', error.message);
-        throw new Error('Failed to fetch teacher details');
-      }
-
-      return {
-        success: true,
-        data: data
-      };
-    } catch (err) {
-      console.error('Get teacher details error:', err);
-      return {
-        success: false,
-        error: (err as Error).message
-      };
-    }
   }
 };
 

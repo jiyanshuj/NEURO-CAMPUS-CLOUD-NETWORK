@@ -1,4 +1,3 @@
-import os
 import json
 import numpy as np
 from typing import List, Dict, Optional
@@ -395,56 +394,3 @@ def train_face_model(section: str, year: str) -> Optional[Dict]:
         import traceback
         traceback.print_exc()
         return None
-
-def retrain_specific_student(enrollment_number: str) -> bool:
-    """
-    Retrain model after adding/updating a specific student
-    
-    Args:
-        enrollment_number: Student enrollment number
-        
-    Returns:
-        True if successful, False otherwise
-    """
-    try:
-        from db import get_student
-        
-        # Get student details
-        student = get_student(enrollment_number)
-        
-        if not student:
-            return False
-        
-        section = student['section']
-        year = str(student['semester'])
-        
-        # Retrain model for this section/year
-        result = train_face_model(section, year)
-        
-        return result is not None
-        
-    except Exception as e:
-        print(f"Error retraining for student: {e}")
-        return False
-
-def validate_model(section: str, year: str) -> bool:
-    """
-    Validate if a trained model exists for the given section and year
-    
-    Args:
-        section: Section name
-        year: Academic year
-        
-    Returns:
-        True if model exists, False otherwise
-    """
-    try:
-        from db import get_model_path
-        
-        model_path = get_model_path(section, year)
-        
-        return model_path is not None
-        
-    except Exception as e:
-        print(f"Error validating model: {e}")
-        return False

@@ -148,7 +148,7 @@ class BackendSecurityTests(unittest.TestCase):
         self.assertIn("Image.MAX_IMAGE_PIXELS = 25_000_000", engine_src)
         self.assertIn("type(exc).__name__", engine_src)
         self.assertIn("Image.MAX_IMAGE_PIXELS = 25_000_000", capture_src)
-        self.assertIn("requests.get(url, timeout=10)", capture_src)
+        self.assertIn("requests.get(url, timeout=10, stream=True)", capture_src)
         self.assertGreaterEqual(main_src.count("except ValueError as e:\n            raise HTTPException(status_code=400"), 3)
 
 

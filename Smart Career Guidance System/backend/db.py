@@ -1,7 +1,7 @@
 import os
 from supabase import create_client, Client
 from datetime import datetime
-from typing import Optional, Dict, List, Any
+from typing import Optional, Dict, List
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
@@ -73,13 +73,6 @@ class DatabaseManager:
             print(f"Error updating user: {e}")
             return None
     
-    def get_or_create_user(self, clerk_id: str, name: str, email: str, degree: str = 'B.Tech') -> Optional[Dict]:
-        """Get existing user or create new one"""
-        user = self.get_user_by_clerk_id(clerk_id)
-        if user:
-            return user
-        return self.create_user(clerk_id, name, email, degree)
-    
     # ==================== QUIZ SESSION OPERATIONS ====================
     
     def create_quiz_session(self, user_id: str, difficulty: str, language: str, 
@@ -123,24 +116,6 @@ class DatabaseManager:
             return []
     
     # ==================== QUIZ QUESTION OPERATIONS ====================
-    
-    def add_quiz_question(self, quiz_id: str, question: str, options: str, 
-                         correct_answer: int, category: str, explanation: str = None) -> Optional[Dict]:
-        """Add a question to a quiz session"""
-        try:
-            data = {
-                'quiz_id': quiz_id,
-                'question': question,
-                'options': options,
-                'correct_answer': correct_answer,
-                'category': category,
-                'explanation': explanation
-            }
-            result = self.client.table('quiz_questions').insert(data).execute()
-            return result.data[0] if result.data else None
-        except Exception as e:
-            print(f"Error adding quiz question: {e}")
-            return None
     
     def add_quiz_questions_bulk(self, questions: List[Dict]) -> bool:
         """Add multiple questions in bulk"""
@@ -215,19 +190,6 @@ class DatabaseManager:
             print(f"Error getting user results: {e}")
             return []
     
-    def get_quiz_result(self, quiz_id: str) -> Optional[Dict]:
-        """Get result for a specific quiz"""
-        try:
-            result = self.client.table('results').select('*').eq('quiz_id', quiz_id).execute()
-            return result.data[0] if result.data else None
-        except Exception as e:
-            print(f"Error getting quiz result: {e}")
-            return None
-
-    def get_quiz_session_by_id(self, quiz_id: str) -> Optional[Dict]:
-        """Get quiz session details (alias for get_quiz_session)"""
-        return self.get_quiz_session(quiz_id)
-    
     # ==================== ANALYTICS OPERATIONS ====================
     
     def get_user_statistics(self, user_id: str) -> Optional[Dict]:
@@ -278,15 +240,6 @@ class DatabaseManager:
     
     # ==================== UTILITY OPERATIONS ====================
     
-    def delete_quiz_session(self, quiz_id: str) -> bool:
-        """Delete a quiz session and all related data (cascade)"""
-        try:
-            self.client.table('quiz_sessions').delete().eq('id', quiz_id).execute()
-            return True
-        except Exception as e:
-            print(f"Error deleting quiz session: {e}")
-            return False
-    
     def delete_user(self, clerk_id: str) -> bool:
         """Delete a user and all related data (cascade)"""
         try:
@@ -299,12 +252,6 @@ class DatabaseManager:
 
 # Create a global instance
 db = DatabaseManager()
-
-
-# Helper functions for backward compatibility
-def get_db_connection():
-    """Get database manager instance (for backward compatibility)"""
-    return db
 
 
 def init_db():

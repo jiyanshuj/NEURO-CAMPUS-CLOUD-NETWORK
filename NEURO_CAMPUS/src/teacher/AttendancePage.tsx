@@ -75,7 +75,6 @@ const AttendancePage: React.FC<AttendancePageProps> = ({
     }, [initialSubjectId, subjects]);
     const [students, setStudents] = useState<Student[]>([]);
     const [teacherAttendance, setTeacherAttendance] = useState<RecognitionResult | null>(null);
-    const [loading, setLoading] = useState(false);
     const [cameraActive, setCameraActive] = useState(false);
     const [recognitionResults, setRecognitionResults] = useState<RecognitionResult[]>([]);
     const [isProcessing, setIsProcessing] = useState(false);

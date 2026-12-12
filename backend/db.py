@@ -2,7 +2,6 @@ import os
 from supabase import create_client, Client
 from dotenv import load_dotenv
 from typing import Optional, Dict, List
-import requests
 
 load_dotenv()
 
@@ -137,63 +136,7 @@ def download_from_supabase_storage(bucket: str, path: str) -> Optional[bytes]:
         print(f"Error downloading from Supabase Storage: {e}")
         return None
 
-def download_from_url(url: str) -> Optional[bytes]:
-    """
-    Download file from a URL
-    
-    Args:
-        url: File URL
-        
-    Returns:
-        File bytes or None
-    """
-    try:
-        response = requests.get(url, timeout=10)
-        response.raise_for_status()
-        return response.content
-    except Exception as e:
-        print(f"Error downloading from URL: {e}")
-        return None
-
 # Student Functions
-def create_student(enrollment_number: str, name: str, section: str, year: str, 
-                  email: str = None, mobile_number: str = None, fees: str = None, 
-                  branch: str = "CS") -> Optional[Dict]:
-    """Create a new student record"""
-    try:
-        # Generate email if not provided
-        if not email:
-            email = f"{enrollment_number}@student.edu"
-        
-        data = {
-            "enrollment_number": enrollment_number,
-            "name": name,
-            "email": email,
-            "mobile_number": mobile_number,      # NEW FIELD
-            "fees": fees,                        # NEW FIELD
-            "section": section.upper(),
-            "semester": int(year),
-            "branch": branch.upper()
-        }
-        
-        result = supabase.table("students").insert(data).execute()
-        print(f"Student created: {result.data[0] if result.data else 'Failed'}")
-        return result.data[0] if result.data else None
-    except Exception as e:
-        print(f"Error creating student: {e}")
-        import traceback
-        traceback.print_exc()
-        return None
-
-def get_student(enrollment_number: str) -> Optional[Dict]:
-    """Get student by enrollment number"""
-    try:
-        result = supabase.table("students").select("*").eq("enrollment_number", enrollment_number).execute()
-        return result.data[0] if result.data else None
-    except Exception as e:
-        print(f"Error getting student: {e}")
-        return None
-
 def _parse_year(year: str) -> int:
     roman_map = {
         'I': 1, 'II': 2, 'III': 3, 'IV': 4,
@@ -230,24 +173,6 @@ def get_students_by_section_year(section: str, year: str) -> List[Dict]:
         traceback.print_exc()
         return []
 
-def update_student(enrollment_number: str, data: Dict) -> Optional[Dict]:
-    """Update student record"""
-    try:
-        result = supabase.table("students").update(data).eq("enrollment_number", enrollment_number).execute()
-        return result.data[0] if result.data else None
-    except Exception as e:
-        print(f"Error updating student: {e}")
-        return None
-
-def delete_student(enrollment_number: str) -> bool:
-    """Delete student record"""
-    try:
-        supabase.table("students").delete().eq("enrollment_number", enrollment_number).execute()
-        return True
-    except Exception as e:
-        print(f"Error deleting student: {e}")
-        return False
-
 def get_all_students() -> List[Dict]:
     """Get all students"""
     try:
@@ -258,33 +183,6 @@ def get_all_students() -> List[Dict]:
         return []
 
 # Teacher Functions
-def create_teacher(teacher_id: str, name: str, phone: str = None,
-                  email: str = None, salary: str = None) -> Optional[Dict]:
-    """Create a new teacher record"""
-    try:
-        data = {
-            "teacher_id": teacher_id,
-            "teacher_name": name,  # Column name is teacher_name, not name
-            "phone_number": phone,  # Column name is phone_number, not phone
-            "email": email,
-            "salary": salary
-        }
-        
-        result = supabase.table("teachers").insert(data).execute()
-        return result.data[0] if result.data else None
-    except Exception as e:
-        print(f"Error creating teacher: {e}")
-        return None
-
-def get_teacher(teacher_id: str) -> Optional[Dict]:
-    """Get teacher by teacher ID"""
-    try:
-        result = supabase.table("teachers").select("*").eq("teacher_id", teacher_id).execute()
-        return result.data[0] if result.data else None
-    except Exception as e:
-        print(f"Error getting teacher: {e}")
-        return None
-
 def get_all_teachers() -> List[Dict]:
     """Get all teachers"""
     try:
@@ -293,24 +191,6 @@ def get_all_teachers() -> List[Dict]:
     except Exception as e:
         print(f"Error getting all teachers: {e}")
         return []
-
-def update_teacher(teacher_id: str, data: Dict) -> Optional[Dict]:
-    """Update teacher record"""
-    try:
-        result = supabase.table("teachers").update(data).eq("teacher_id", teacher_id).execute()
-        return result.data[0] if result.data else None
-    except Exception as e:
-        print(f"Error updating teacher: {e}")
-        return None
-
-def delete_teacher(teacher_id: str) -> bool:
-    """Delete teacher record"""
-    try:
-        supabase.table("teachers").delete().eq("teacher_id", teacher_id).execute()
-        return True
-    except Exception as e:
-        print(f"Error deleting teacher: {e}")
-        return False
 
 # Guest Functions
 def create_guest(guest_token: str, name: str, duration: int) -> Optional[Dict]:
@@ -327,42 +207,6 @@ def create_guest(guest_token: str, name: str, duration: int) -> Optional[Dict]:
     except Exception as e:
         print(f"Error creating guest: {e}")
         return None
-
-def get_guest(guest_token: str) -> Optional[Dict]:
-    """Get guest by token"""
-    try:
-        result = supabase.table("guests").select("*").eq("guest_token", guest_token).execute()
-        return result.data[0] if result.data else None
-    except Exception as e:
-        print(f"Error getting guest: {e}")
-        return None
-
-def get_all_guests() -> List[Dict]:
-    """Get all guests"""
-    try:
-        result = supabase.table("guests").select("*").execute()
-        return result.data if result.data else []
-    except Exception as e:
-        print(f"Error getting all guests: {e}")
-        return []
-
-def update_guest(guest_token: str, data: Dict) -> Optional[Dict]:
-    """Update guest record"""
-    try:
-        result = supabase.table("guests").update(data).eq("guest_token", guest_token).execute()
-        return result.data[0] if result.data else None
-    except Exception as e:
-        print(f"Error updating guest: {e}")
-        return None
-
-def delete_guest(guest_token: str) -> bool:
-    """Delete guest record"""
-    try:
-        supabase.table("guests").delete().eq("guest_token", guest_token).execute()
-        return True
-    except Exception as e:
-        print(f"Error deleting guest: {e}")
-        return False
 
 # File Storage Functions
 def store_file_record(enrollment_number: str, file_type: str, file_url: str, folder_path: str) -> Optional[Dict]:
@@ -415,15 +259,6 @@ def store_guest_file(guest_token: str, file_type: str, file_url: str, folder_pat
         print(f"Error storing guest file record: {e}")
         return None
 
-def get_teacher_images(teacher_id: str) -> List[str]:
-    """Get all image URLs for a teacher"""
-    try:
-        result = supabase.table("teacher_files").select("file_url").eq("teacher_id", teacher_id).execute()
-        return [record['file_url'] for record in result.data] if result.data else []
-    except Exception as e:
-        print(f"Error getting teacher images: {e}")
-        return []
-
 def get_all_teacher_images() -> List[Dict]:
     """
     Get all teacher images with metadata
@@ -471,33 +306,6 @@ def get_all_teacher_images() -> List[Dict]:
         print(f"Error getting all teacher images: {e}")
         import traceback
         traceback.print_exc()
-        return []
-
-def get_guest_images(guest_token: str) -> List[str]:
-    """Get all image URLs for a guest"""
-    try:
-        result = supabase.table("guest_files").select("file_url").eq("guest_token", guest_token).execute()
-        return [record['file_url'] for record in result.data] if result.data else []
-    except Exception as e:
-        print(f"Error getting guest images: {e}")
-        return []
-
-def get_student_images(enrollment_number: str) -> List[str]:
-    """Get all image URLs for a student"""
-    try:
-        result = supabase.table("files").select("file_url").eq("enrollment_number", enrollment_number).execute()
-        return [record['file_url'] for record in result.data] if result.data else []
-    except Exception as e:
-        print(f"Error getting student images: {e}")
-        return []
-
-def get_files_by_enrollment(enrollment_number: str) -> List[Dict]:
-    """Get all files for a specific enrollment number"""
-    try:
-        result = supabase.table("files").select("*").eq("enrollment_number", enrollment_number).execute()
-        return result.data if result.data else []
-    except Exception as e:
-        print(f"Error getting files: {e}")
         return []
 
 def get_images_by_section_year(section: str, year: str) -> List[Dict]:
@@ -556,24 +364,6 @@ def get_images_by_section_year(section: str, year: str) -> List[Dict]:
         traceback.print_exc()
         return []
 
-def delete_file_record(file_id: int) -> bool:
-    """Delete file record from database"""
-    try:
-        supabase.table("files").delete().eq("id", file_id).execute()
-        return True
-    except Exception as e:
-        print(f"Error deleting file record: {e}")
-        return False
-
-def delete_files_by_enrollment(enrollment_number: str) -> bool:
-    """Delete all files for a specific enrollment number"""
-    try:
-        supabase.table("files").delete().eq("enrollment_number", enrollment_number).execute()
-        return True
-    except Exception as e:
-        print(f"Error deleting files: {e}")
-        return False
-
 # Model Storage Functions
 def store_model_metadata(section: str, year: str, model_path: str, students_count: int) -> Optional[Dict]:
     """Store model metadata in database"""
@@ -610,66 +400,6 @@ def get_model_path(section: str, year: str) -> Optional[str]:
     except Exception as e:
         print(f"Error getting model path: {e}")
         return None
-
-def get_model_metadata(section: str, year: str) -> Optional[Dict]:
-    """Get complete model metadata for a specific section and year"""
-    try:
-        result = supabase.table("models").select("*").eq("section", section).eq("year", int(year)).execute()
-        return result.data[0] if result.data else None
-    except Exception as e:
-        print(f"Error getting model metadata: {e}")
-        return None
-
-def get_all_models() -> List[Dict]:
-    """Get all trained models"""
-    try:
-        result = supabase.table("models").select("*").execute()
-        return result.data if result.data else []
-    except Exception as e:
-        print(f"Error getting all models: {e}")
-        return []
-
-def delete_model_metadata(section: str, year: str) -> bool:
-    """Delete model metadata"""
-    try:
-        supabase.table("models").delete().eq("section", section).eq("year", int(year)).execute()
-        return True
-    except Exception as e:
-        print(f"Error deleting model metadata: {e}")
-        return False
-
-# Attendance Functions
-def mark_attendance(enrollment_number: str, status: str = "present") -> Optional[Dict]:
-    """Mark attendance for a student"""
-    try:
-        data = {
-            "enrollment_number": enrollment_number,
-            "status": status
-        }
-        
-        result = supabase.table("attendance").insert(data).execute()
-        return result.data[0] if result.data else None
-    except Exception as e:
-        print(f"Error marking attendance: {e}")
-        return None
-
-def get_attendance_by_date(date: str) -> List[Dict]:
-    """Get attendance records for a specific date"""
-    try:
-        result = supabase.table("attendance").select("*").eq("date", date).execute()
-        return result.data if result.data else []
-    except Exception as e:
-        print(f"Error getting attendance: {e}")
-        return []
-
-def get_student_attendance(enrollment_number: str) -> List[Dict]:
-    """Get all attendance records for a student"""
-    try:
-        result = supabase.table("attendance").select("*").eq("enrollment_number", enrollment_number).execute()
-        return result.data if result.data else []
-    except Exception as e:
-        print(f"Error getting student attendance: {e}")
-        return []
 
 # Utility Functions
 def health_check() -> bool:

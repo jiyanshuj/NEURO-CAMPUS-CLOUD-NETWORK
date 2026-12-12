@@ -1,7 +1,8 @@
-# Environment variables and local secrets
+# Environments and local secrets
 .env
 .env.*
 !.env.example
+*.local
 
 # Python dependencies, environments, and generated files
 build/
@@ -20,13 +21,22 @@ __pycache__/
 *.py[cod]
 venv/
 .venv/
+# Databases, caches, and generated files
+*.sqlite3
+*.sqlite3-journal
+generated_presentations/
 models_cache/
 
 # Frontend build output and logs
 dist/
 dist-ssr/
+logs/
 *.log
 
-# Operating-system files
+# Editor and operating-system files
+.vscode/*
+!.vscode/extensions.json
+.idea/
 .DS_Store
 Thumbs.db
+Desktop.ini

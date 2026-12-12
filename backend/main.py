@@ -7,11 +7,10 @@ import time
 import secrets
 from collections import defaultdict
 from datetime import datetime
-import uuid
 
 from db import (
-    create_student, create_teacher, create_guest,
-    get_student_images, store_file_record,
+    create_guest,
+    store_file_record,
     store_teacher_file, store_guest_file
 )
 from capture import (

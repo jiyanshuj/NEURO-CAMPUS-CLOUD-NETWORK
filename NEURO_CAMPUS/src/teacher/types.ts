@@ -8,7 +8,6 @@ export interface Teacher {
   qualification?: string;
   experience_years?: number;
   specialization?: string;
-  salary?: number;
 }
 
 export interface Subject {
@@ -48,18 +47,4 @@ export interface Holiday {
   name: string;
   type: 'national' | 'festival' | 'weekend' | string;
   description: string;
-}
-
-export interface Activity {
-  action: string;
-  time: string;
-  icon: string;
-  color: string;
-}
-
-export interface Stats {
-  totalSubjects: number;
-  totalSections: number;
-  totalStudents: string | number;
-  activeSemesters: number;
 }

@@ -20,58 +20,6 @@ body {
   background: #050505;
 }
 
-.flowstack-background {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-  background-color: #050505;
-  background-image:
-    radial-gradient(circle at 14% 23%, rgba(255, 255, 255, 0.72) 0 1px, transparent 1.5px),
-    radial-gradient(circle at 76% 15%, rgba(255, 255, 255, 0.62) 0 1px, transparent 1.5px),
-    radial-gradient(circle at 59% 78%, rgba(255, 255, 255, 0.46) 0 1px, transparent 1.5px),
-    radial-gradient(circle at 88% 69%, rgba(255, 255, 255, 0.54) 0 1px, transparent 1.5px),
-    radial-gradient(circle at 34% 88%, rgba(255, 255, 255, 0.48) 0 1px, transparent 1.5px);
-  background-size: 220px 180px, 310px 240px, 270px 220px, 390px 300px, 330px 260px;
-  animation: flowstack-stars 18s linear infinite;
-}
-
-.flowstack-background::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, rgba(0, 0, 0, 0.18), transparent 45%, rgba(0, 0, 0, 0.2));
-}
-
-.flowstack-ribbon {
-  position: absolute;
-  display: block;
-  width: 72vw;
-  height: 16vw;
-  min-height: 150px;
-  border-radius: 50%;
-  filter: blur(24px);
-  opacity: 0.72;
-  background: linear-gradient(105deg, transparent 0 18%, rgba(255, 255, 255, 0.88) 44%, rgba(177, 171, 168, 0.5) 58%, transparent 78%);
-  transform: rotate(-24deg);
-  animation: flowstack-drift 22s ease-in-out infinite alternate;
-}
-
-.flowstack-ribbon-one { top: 14%; left: -18%; }
-.flowstack-ribbon-two { top: 42%; right: -22%; transform: rotate(28deg) scale(0.8); animation-delay: -8s; opacity: 0.6; }
-.flowstack-ribbon-three { bottom: 2%; left: 8%; transform: rotate(12deg) scale(0.65); animation-delay: -14s; opacity: 0.46; }
-
-@keyframes flowstack-drift {
-  from { translate: -4% -2%; scale: 0.96 1; }
-  to { translate: 7% 5%; scale: 1.08 0.92; }
-}
-
-@keyframes flowstack-stars {
-  from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0; }
-  to { background-position: 40px 24px, -30px 18px, 24px -26px, -35px 20px, 20px -30px; }
-}
-
 /* ── Centered hero header (reference: Flowstack) ── */
 .flowstack-header {
   display: flex;

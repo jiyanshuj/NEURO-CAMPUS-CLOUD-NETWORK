@@ -7,7 +7,7 @@ import json
 import os
 import asyncio
 import re
-from typing import List, Optional, Literal
+from typing import Literal
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
@@ -45,36 +45,11 @@ MODEL_FALLBACK_LIST = [
 # Timeout for API calls (in seconds)
 GENERATION_TIMEOUT = 45
 
-# Function to list available models (for debugging)
-def list_available_models():
-    """List all available Gemini models"""
-    try:
-        models = genai.list_models()
-        print("\n📚 Available Gemini Models:")
-        for model in models:
-            if 'generateContent' in model.supported_generation_methods:
-                print(f"  ✅ {model.name}")
-        return [m.name.replace('models/', '') for m in models if 'generateContent' in m.supported_generation_methods]
-    except Exception as e:
-        print(f"❌ Could not list models: {e}")
-        return []
-
 # Models
 class QuestionRequest(BaseModel):
     courseName: str = Field(..., min_length=1, max_length=200)
     examType: Literal["MST-1", "MST-2", "End-Sem"]
     topicHeadings: str = Field(..., min_length=1, max_length=2000)
-
-class QuestionPart(BaseModel):
-    label: str
-    text: str
-    marks: int
-    hasOR: Optional[bool] = False
-    orText: Optional[str] = None
-
-class Question(BaseModel):
-    questionNumber: int
-    parts: List[QuestionPart]
 
 # Enhanced JSON cleaning function
 def clean_and_parse_json(response_text: str) -> dict:

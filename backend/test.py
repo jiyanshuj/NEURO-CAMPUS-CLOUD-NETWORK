@@ -4,7 +4,7 @@ import threading
 import numpy as np
 from typing import Optional, Dict
 
-from db import get_model_path, download_from_supabase_storage, get_student, get_teacher, get_guest, supabase
+from db import get_model_path, download_from_supabase_storage
 from face_engine import (
     ENGINE_NAME,
     bytes_to_bgr,
@@ -317,101 +317,3 @@ def recognize_multiple_faces(image_data: bytes, section: str, year: str, toleran
         import traceback
         traceback.print_exc()
         return []
-
-def verify_face(image_data: bytes, enrollment_number: str, tolerance: float = 0.6) -> Dict:
-    """
-    Verify if the face in the image matches a specific student/teacher/guest
-    
-    Args:
-        image_data: Image bytes
-        enrollment_number: Student enrollment number or employee ID or guest token
-        tolerance: Face matching tolerance
-        
-    Returns:
-        Verification result dictionary
-    """
-    try:
-        from db import get_student_images, get_teacher_images, get_guest_images
-        
-        print(f"[VERIFY FACE] Verifying face for ID: {enrollment_number}")
-        
-        # Determine if this is a teacher, guest, or student
-        stored_image_urls = None
-        
-        # Try teacher first
-        teacher = get_teacher(enrollment_number)
-        if teacher:
-            stored_image_urls = get_teacher_images(enrollment_number)
-        else:
-            # Try guest
-            guest = get_guest(enrollment_number)
-            if guest:
-                stored_image_urls = get_guest_images(enrollment_number)
-            else:
-                # Try student
-                from db import get_student_images
-                stored_image_urls = get_student_images(enrollment_number)
-        
-        if not stored_image_urls:
-            return {
-                'verified': False,
-                'message': 'No stored images found for this person'
-            }
-        
-        # Extract encoding from test image
-        test_encoding = extract_face_encoding_from_bytes(image_data)
-        
-        if test_encoding is None:
-            return {
-                'verified': False,
-                'message': 'No face detected in test image'
-            }
-        
-        # Load and compare with stored images
-        from capture import download_from_url
-        
-        matches = []
-        best_confidences = []
-
-        for url in stored_image_urls[:5]:  # Check first 5 images
-            stored_image_data = download_from_url(url)
-            if stored_image_data:
-                stored_encoding = extract_face_encoding_from_bytes(stored_image_data)
-                if stored_encoding is not None:
-                    _, _, distance, conf = match_embedding([stored_encoding], test_encoding, tolerance=tolerance)
-                    matches.append(distance)
-                    best_confidences.append(conf)
-
-        if not matches:
-            return {
-                'verified': False,
-                'message': 'Could not extract encodings from stored images'
-            }
-
-        avg_distance = float(np.mean(matches))
-        avg_confidence = float(np.mean(best_confidences))
-        min_cosine = max(0.28, 0.63 - 0.5 * tolerance)
-
-        print(f"[VERIFY FACE] Average confidence: {avg_confidence:.4f}, Avg distance: {avg_distance:.4f}")
-
-        if avg_confidence >= min_cosine:
-            return {
-                'verified': True,
-                'confidence': avg_confidence,
-                'message': 'Face verified successfully'
-            }
-        else:
-            return {
-                'verified': False,
-                'confidence': avg_confidence,
-                'message': 'Face does not match'
-            }
-        
-    except Exception as e:
-        print(f"[VERIFY FACE ERROR] {e}")
-        import traceback
-        traceback.print_exc()
-        return {
-            'verified': False,
-            'message': f'Error: {str(e)}'
-        }

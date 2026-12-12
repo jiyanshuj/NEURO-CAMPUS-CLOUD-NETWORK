@@ -6,7 +6,6 @@ import requests
 from io import BytesIO
 from typing import Dict, List
 import os
-import re
 
 class PPTXGenerator:
     """
