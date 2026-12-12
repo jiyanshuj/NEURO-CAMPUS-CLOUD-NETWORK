@@ -113,16 +113,16 @@ Admin portal:
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="./NEURO_CAMPUS/images/role-selection.jpg" alt="Role selection" width="100%"><br><sub><b>Role selection portal</b></sub></td>
-    <td align="center" width="50%"><img src="./NEURO_CAMPUS/images/admin-teachers.jpg" alt="Teachers management" width="100%"><br><sub><b>Teacher management</b></sub></td>
+    <td align="center" width="50%"><img src="./images/screenshots/role-selection.jpg" alt="Role selection" width="100%"><br><sub><b>Role selection portal</b></sub></td>
+    <td align="center" width="50%"><img src="./images/screenshots/admin-teachers.jpg" alt="Teachers management" width="100%"><br><sub><b>Teacher management</b></sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="./NEURO_CAMPUS/images/admin-students.jpg" alt="Students management" width="100%"><br><sub><b>Student management</b></sub></td>
-    <td align="center"><img src="./NEURO_CAMPUS/images/admin-subjects.jpg" alt="Subjects management" width="100%"><br><sub><b>Subject management</b></sub></td>
+    <td align="center"><img src="./images/screenshots/admin-students.jpg" alt="Students management" width="100%"><br><sub><b>Student management</b></sub></td>
+    <td align="center"><img src="./images/screenshots/admin-subjects.jpg" alt="Subjects management" width="100%"><br><sub><b>Subject management</b></sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="./NEURO_CAMPUS/images/admin-teacher-subjects.jpg" alt="Teacher-subject assignment" width="100%"><br><sub><b>Teacher-subject assignment</b></sub></td>
-    <td align="center"><img src="./NEURO_CAMPUS/images/admin-accounts.jpg" alt="Accounts management" width="100%"><br><sub><b>Accounts management</b></sub></td>
+    <td align="center"><img src="./images/screenshots/admin-teacher-subjects.jpg" alt="Teacher-subject assignment" width="100%"><br><sub><b>Teacher-subject assignment</b></sub></td>
+    <td align="center"><img src="./images/screenshots/admin-accounts.jpg" alt="Accounts management" width="100%"><br><sub><b>Accounts management</b></sub></td>
   </tr>
 </table>
 
@@ -130,12 +130,12 @@ Teacher, student, library, canteen and guest portals:
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="./NEURO_CAMPUS/images/student-dashboard.jpg" alt="Student dashboard" width="100%"><br><sub><b>Student: dashboard and quick access</b></sub></td>
-    <td align="center" width="50%"><img src="./NEURO_CAMPUS/images/student-accounts.jpg" alt="Student fees and UPI payments" width="100%"><br><sub><b>Student: fees and UPI payments</b></sub></td>
+    <td align="center" width="50%"><img src="./images/screenshots/student-dashboard.jpg" alt="Student dashboard" width="100%"><br><sub><b>Student: dashboard and quick access</b></sub></td>
+    <td align="center" width="50%"><img src="./images/screenshots/student-accounts.jpg" alt="Student fees and UPI payments" width="100%"><br><sub><b>Student: fees and UPI payments</b></sub></td>
   </tr>
   <tr>
-    <td align="center" width="50%"><img src="./NEURO_CAMPUS/images/teacher-dashboard.jpg" alt="Teacher dashboard" width="100%"><br><sub><b>Teacher: dashboard and quick access</b></sub></td>
-    <td align="center" width="50%"><img src="./NEURO_CAMPUS/images/teacher-attendance.jpg" alt="Face recognition attendance" width="100%"><br><sub><b>Teacher: face-recognition attendance</b></sub></td>
+    <td align="center" width="50%"><img src="./images/screenshots/teacher-dashboard.jpg" alt="Teacher dashboard" width="100%"><br><sub><b>Teacher: dashboard and quick access</b></sub></td>
+    <td align="center" width="50%"><img src="./images/screenshots/teacher-attendance.jpg" alt="Face recognition attendance" width="100%"><br><sub><b>Teacher: face-recognition attendance</b></sub></td>
   </tr>
   <tr>
     <td align="center"><img src="https://github.com/user-attachments/assets/bf4c10d7-0578-4ed3-97d2-731494665f0e" alt="E-Library home" width="100%"><br><sub><b>E-Library home</b></sub></td>
