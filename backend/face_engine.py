@@ -198,6 +198,7 @@ def match_embedding(
     if not known_encodings or test_encoding is None:
         return -1, False, 1.0, 0.0
 
+    tolerance = max(0.0, min(1.0, float(tolerance)))
     # Map tolerance (0.5 default -> min_cos 0.38, 0.6 -> min_cos 0.33) to SFace cosine threshold
     min_cosine = max(0.28, 0.63 - 0.5 * tolerance)
 

@@ -1,12 +1,15 @@
-from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Request
+from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from typing import List, Optional
+from typing import List, Literal, Optional
+import json
 import os
+import re
 import time
 import secrets
 from collections import defaultdict
 from datetime import datetime
+from urllib.parse import urlparse
 
 from db import (
     create_guest,
@@ -40,28 +43,121 @@ from attendance import (
 
 def roman_to_int(roman: str) -> int:
     """
-    Convert Roman numeral to integer
-    Supports I through VIII (1-8)
+    Convert Roman numeral or digit string to integer (1-8).
+    Supports I through VIII (1-8).
     """
+    if roman is None:
+        raise ValueError("Semester value is required. Must be 1-8 or I-VIII")
     roman_map = {
         'I': 1, 'II': 2, 'III': 3, 'IV': 4,
         'V': 5, 'VI': 6, 'VII': 7, 'VIII': 8
     }
-    
-    # Handle both uppercase and lowercase
-    roman_upper = roman.upper().strip()
-    
-    # If it's already a number, return it
+
+    raw = str(roman).strip()
+    roman_upper = raw.upper()
+
     try:
-        return int(roman)
+        val = int(raw)
     except ValueError:
-        pass
-    
-    # Convert Roman numeral
-    if roman_upper in roman_map:
-        return roman_map[roman_upper]
-    
-    raise ValueError(f"Invalid semester value: {roman}. Must be 1-8 or I-VIII")
+        if roman_upper in roman_map:
+            return roman_map[roman_upper]
+        raise ValueError(f"Invalid semester value: {roman}. Must be 1-8 or I-VIII")
+
+    if not 1 <= val <= 8:
+        raise ValueError(f"Invalid semester value: {roman}. Must be 1-8 or I-VIII")
+    return val
+
+
+_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_SECTION_RE = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
+_EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,189}\.[^@\s]{2,24}$")
+_PHONE_RE = re.compile(r"^[0-9+\-\s()]{7,20}$")
+
+
+def _parse_positive_int(value: Optional[str], default: int) -> int:
+    try:
+        parsed = int(value) if value is not None else default
+        return parsed if parsed > 0 else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _validate_identifier(value: str, field_name: str, pattern: re.Pattern = _ID_RE) -> str:
+    cleaned = (value or "").strip()
+    if not cleaned or not pattern.fullmatch(cleaned):
+        raise HTTPException(status_code=400, detail=f"Invalid {field_name} format")
+    return cleaned
+
+
+def _validate_non_empty_text(value: str, field_name: str, max_len: int = 120) -> str:
+    cleaned = re.sub(r"[\x00-\x1f\x7f]", " ", value or "").strip()
+    if not cleaned or len(cleaned) > max_len:
+        raise HTTPException(status_code=400, detail=f"{field_name} must be between 1 and {max_len} characters")
+    return cleaned
+
+
+def _validate_optional_email(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > 254 or not _EMAIL_RE.fullmatch(cleaned):
+        raise HTTPException(status_code=400, detail="Invalid email format")
+    return cleaned
+
+
+def _validate_optional_phone(value: Optional[str], field_name: str = "phone") -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if not _PHONE_RE.fullmatch(cleaned):
+        raise HTTPException(status_code=400, detail=f"Invalid {field_name} format")
+    return cleaned
+
+
+def _validate_optional_amount(value: Optional[str], field_name: str) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = str(value).strip()
+    if not cleaned:
+        return None
+    try:
+        num = float(cleaned)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"{field_name} must be a valid number")
+    if num < 0 or num > 100_000_000:
+        raise HTTPException(status_code=400, detail=f"{field_name} is out of valid range")
+    return cleaned
+
+
+def _validate_iso_date(value: Optional[str], field_name: str) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    try:
+        datetime.strptime(cleaned, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"{field_name} must use YYYY-MM-DD format")
+    return cleaned
+
+
+def _validate_section_year_pair(section: str, year: str) -> tuple[str, str]:
+    sec = (section or "").strip()
+    yr = (year or "").strip()
+    if not sec and not yr:
+        return "", ""
+    if not sec or not yr:
+        raise HTTPException(status_code=400, detail="Both section and year must be provided together, or leave both empty for teachers")
+    sec_clean = _validate_identifier(sec, "section", _SECTION_RE).upper()
+    roman_to_int(yr)
+    return sec_clean, yr
+
 
 app = FastAPI(title="Face Recognition System with Attendance")
 
@@ -76,24 +172,102 @@ ALLOWED_ORIGINS = [
 ]
 
 ENABLE_DEBUG_ENDPOINTS = os.getenv("ENABLE_DEBUG_ENDPOINTS", "false").lower() == "true"
-RATE_LIMIT_RPM = int(os.getenv("RATE_LIMIT_RPM", "120"))
+RATE_LIMIT_RPM = _parse_positive_int(os.getenv("RATE_LIMIT_RPM"), 120)
 _rate_buckets: dict[str, list[float]] = defaultdict(list)
+_JWKS_CACHE: dict[str, tuple[float, dict]] = {}
+_JWKS_TTL_SEC = 600.0
+
+
+def _is_allowed_clerk_issuer(issuer: str) -> bool:
+    if not issuer:
+        return False
+    configured = os.getenv("CLERK_ISSUER", "").strip().rstrip("/")
+    parsed = urlparse(issuer)
+    if parsed.scheme != "https" or not parsed.netloc:
+        return False
+    if configured:
+        return issuer.rstrip("/") == configured
+    return parsed.netloc.endswith(".clerk.accounts.dev") or parsed.netloc.endswith(".clerk.com")
+
+
+def _verify_clerk_jwt(token: str) -> bool:
+    if not token:
+        return False
+    try:
+        import jwt
+        import requests
+
+        unverified = jwt.decode(token, options={"verify_signature": False})
+        issuer = (unverified.get("iss") or "").rstrip("/")
+        if not _is_allowed_clerk_issuer(issuer):
+            return False
+
+        now = time.time()
+        cached = _JWKS_CACHE.get(issuer)
+        if cached and (now - cached[0]) < _JWKS_TTL_SEC:
+            jwks = cached[1]
+        else:
+            jwks_resp = requests.get(f"{issuer}/.well-known/jwks.json", timeout=5)
+            jwks_resp.raise_for_status()
+            jwks = jwks_resp.json()
+            _JWKS_CACHE[issuer] = (now, jwks)
+
+        header = jwt.get_unverified_header(token)
+        rsa_key = None
+        for key in jwks.get("keys", []):
+            if key.get("kid") == header.get("kid"):
+                rsa_key = jwt.algorithms.RSAAlgorithm.from_jwk(json.dumps(key))
+                break
+        if not rsa_key:
+            return False
+
+        payload = jwt.decode(
+            token,
+            rsa_key,
+            algorithms=["RS256"],
+            issuer=issuer,
+            options={"verify_aud": False},
+        )
+        return bool(payload.get("sub"))
+    except Exception:
+        return False
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    print(f"Unhandled error on {request.url.path}: {type(exc).__name__}")
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
 @app.middleware("http")
 async def security_guard_middleware(request: Request, call_next):
-    # Optional API token enforcement when ATTENDANCE_API_TOKEN is configured
-    required_token = os.getenv("ATTENDANCE_API_TOKEN")
-    if required_token and request.url.path not in ("/", "/health") and request.method != "OPTIONS":
-        provided = request.headers.get("X-API-Key") or ""
-        auth_header = request.headers.get("Authorization") or ""
-        if auth_header.startswith("Bearer "):
-            provided = auth_header.split("Bearer ", 1)[1]
-        if not secrets.compare_digest(provided, required_token):
-            return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
+    # API authentication: accepts ATTENDANCE_API_TOKEN (X-API-Key/Bearer) or Clerk RS256 JWT when CLERK_ISSUER is configured.
+    required_token = (os.getenv("ATTENDANCE_API_TOKEN") or "").strip()
+    clerk_issuer = (os.getenv("CLERK_ISSUER") or "").strip()
+    require_auth = os.getenv("REQUIRE_AUTH", "false").lower() == "true"
+
+    if request.url.path not in ("/", "/health") and request.method != "OPTIONS":
+        if required_token or clerk_issuer or require_auth:
+            api_key = (request.headers.get("X-API-Key") or "").strip()
+            auth_header = request.headers.get("Authorization") or ""
+            bearer = auth_header.split("Bearer ", 1)[1].strip() if auth_header.startswith("Bearer ") else ""
+
+            authorized = False
+            if required_token and (
+                (api_key and secrets.compare_digest(api_key, required_token))
+                or (bearer and secrets.compare_digest(bearer, required_token))
+            ):
+                authorized = True
+            elif clerk_issuer and bearer and _verify_clerk_jwt(bearer):
+                authorized = True
+
+            if not authorized:
+                return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
 
     # Sliding-window per-IP rate limiting (prune inactive buckets to keep RAM flat)
-    client_ip = request.client.host if request.client else "unknown"
+    trust_proxy = os.getenv("TRUST_PROXY_HEADERS", "false").lower() == "true"
+    forwarded_for = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() if trust_proxy else ""
+    client_ip = forwarded_for or (request.client.host if request.client else "unknown")
     now = time.time()
     if len(_rate_buckets) > 1000:
         stale_ips = [ip for ip, times in _rate_buckets.items() if not times or (now - times[-1]) >= 60.0]
@@ -160,12 +334,17 @@ async def register_student(
 ):
     """Register a new student with face images"""
     try:
-        # Validate minimum images
+        # Validate minimum images and fields
         if len(images) < 5 or len(images) > 20:
             raise HTTPException(status_code=400, detail="Between 5 and 20 images required")
 
-        if not email:
-            email = f"{sanitize_path_segment(enrollment_number)}@student.edu"
+        clean_name = _validate_non_empty_text(name, "name", 120)
+        clean_enrollment = _validate_identifier(enrollment_number, "enrollment_number")
+        clean_section = _validate_identifier(section, "section", _SECTION_RE).upper()
+        clean_branch = _validate_identifier(branch, "branch", _SECTION_RE).upper()
+        clean_email = _validate_optional_email(email) or f"{sanitize_path_segment(clean_enrollment)}@student.edu"
+        clean_mobile = _validate_optional_phone(mobile, "mobile")
+        clean_fees = _validate_optional_amount(fees, "fees")
 
         from db import supabase
 
@@ -176,20 +355,20 @@ async def register_student(
 
         try:
             student_data = {
-                "enrollment_number": enrollment_number.strip(),
-                "name": name.strip(),
-                "email": email.strip(),
-                "mobile_number": mobile,
-                "fees": fees,
-                "section": section.strip().upper(),
+                "enrollment_number": clean_enrollment,
+                "name": clean_name,
+                "email": clean_email,
+                "mobile_number": clean_mobile,
+                "fees": clean_fees,
+                "section": clean_section,
                 "semester": semester_int,
-                "branch": branch.strip().upper()
+                "branch": clean_branch
             }
 
-            existing = supabase.table("students").select("enrollment_number").eq("enrollment_number", enrollment_number.strip()).execute()
+            existing = supabase.table("students").select("enrollment_number").eq("enrollment_number", clean_enrollment).execute()
 
             if existing.data:
-                result = supabase.table("students").update(student_data).eq("enrollment_number", enrollment_number.strip()).execute()
+                result = supabase.table("students").update(student_data).eq("enrollment_number", clean_enrollment).execute()
                 student = result.data[0] if result.data else None
             else:
                 result = supabase.table("students").insert(student_data).execute()
@@ -254,41 +433,47 @@ async def register_teacher(
         if len(images) < 5 or len(images) > 20:
             raise HTTPException(status_code=400, detail="Between 5 and 20 images required")
 
+        clean_name = _validate_non_empty_text(name, "name", 120)
+        clean_teacher_id = _validate_identifier(teacher_id, "teacher_id")
+        clean_phone = _validate_optional_phone(phone, "phone")
+        clean_email = _validate_optional_email(email)
+        clean_salary = _validate_optional_amount(salary, "salary")
+
         from db import supabase, store_teacher_file
 
         teacher_data = {
-            "teacher_id": teacher_id.strip(),
-            "teacher_name": name.strip(),
-            "phone_number": phone,
-            "email": email,
-            "salary": salary
+            "teacher_id": clean_teacher_id,
+            "teacher_name": clean_name,
+            "phone_number": clean_phone,
+            "email": clean_email,
+            "salary": clean_salary
         }
 
         teacher = None
-        existing_by_id = supabase.table("teachers").select("teacher_id").eq("teacher_id", teacher_id.strip()).execute()
+        existing_by_id = supabase.table("teachers").select("teacher_id").eq("teacher_id", clean_teacher_id).execute()
 
         if existing_by_id and existing_by_id.data:
             try:
-                result = supabase.table("teachers").update(teacher_data).eq("teacher_id", teacher_id.strip()).execute()
+                result = supabase.table("teachers").update(teacher_data).eq("teacher_id", clean_teacher_id).execute()
                 teacher = result.data[0] if result.data else None
             except Exception:
                 raise HTTPException(status_code=400, detail="Failed to update teacher")
         else:
-            if email:
-                existing_by_email = supabase.table("teachers").select("teacher_id").eq("email", email).execute()
+            if clean_email:
+                existing_by_email = supabase.table("teachers").select("teacher_id").eq("email", clean_email).execute()
 
                 if existing_by_email and existing_by_email.data:
                     existing_teacher = existing_by_email.data[0]
                     old_teacher_id = existing_teacher.get('teacher_id')
 
-                    if old_teacher_id != teacher_id.strip():
+                    if old_teacher_id != clean_teacher_id:
                         try:
-                            result = supabase.table("teachers").update(teacher_data).eq("email", email).execute()
+                            result = supabase.table("teachers").update(teacher_data).eq("email", clean_email).execute()
                             teacher = result.data[0] if result.data else None
                         except Exception:
                             raise HTTPException(status_code=400, detail="Failed to update teacher")
                     else:
-                        result = supabase.table("teachers").update(teacher_data).eq("teacher_id", teacher_id.strip()).execute()
+                        result = supabase.table("teachers").update(teacher_data).eq("teacher_id", clean_teacher_id).execute()
                         teacher = result.data[0] if result.data else None
                 else:
                     try:
@@ -307,11 +492,11 @@ async def register_teacher(
             raise HTTPException(status_code=400, detail="Failed to create or update teacher record")
 
         try:
-            supabase.table("teacher_files").delete().eq("teacher_id", teacher_id.strip()).execute()
+            supabase.table("teacher_files").delete().eq("teacher_id", clean_teacher_id).execute()
         except Exception as delete_error:
             print(f"Warning: Could not delete old teacher images: {type(delete_error).__name__}")
 
-        folder_name = f"teacher_{sanitize_path_segment(teacher_id)}"
+        folder_name = f"teacher_{sanitize_path_segment(clean_teacher_id)}"
         uploaded_files = []
 
         for idx, image in enumerate(images):
@@ -347,7 +532,7 @@ async def register_teacher(
 @app.post("/register/guest")
 async def register_guest(
     name: str = Form(...),
-    duration: int = Form(...),
+    duration: int = Form(..., ge=1, le=365),
     images: List[UploadFile] = File(...)
 ):
     """Register a new guest with face images and auto-generate token"""
@@ -355,11 +540,12 @@ async def register_guest(
         if len(images) < 5 or len(images) > 20:
             raise HTTPException(status_code=400, detail="Between 5 and 20 images required")
 
+        clean_name = _validate_non_empty_text(name, "name", 120)
         guest_token = generate_guest_token()
 
         guest = create_guest(
             guest_token=guest_token,
-            name=name.strip(),
+            name=clean_name,
             duration=duration
         )
 
@@ -411,31 +597,23 @@ async def train_model(
 ):
     """Train face recognition model for a specific section and year, or all teachers"""
     try:
-        # Debug logging
-        print(f"Received training request:")
-        print(f"  Section: '{section}'")
-        print(f"  Year: '{year}'")
+        clean_section, clean_year = _validate_section_year_pair(section, year)
 
-        # Check if this is teacher training (empty section and year)
-        if not section or not year or section.strip() == '' or year.strip() == '':
+        if not clean_section and not clean_year:
             print("=== TEACHER TRAINING MODE ===")
-            print("Empty section/year detected - training teacher model")
         else:
-            print(f"=== STUDENT TRAINING MODE ===")
-            print(f"Training for section={section}, year={year}")
+            print(f"=== STUDENT TRAINING MODE: section={clean_section}, year={clean_year} ===")
 
-        # Call train function (it will detect empty strings and route accordingly)
-        result = train_face_model(section=section, year=year)
+        result = train_face_model(section=clean_section, year=clean_year)
 
         if result:
-            # Check if this was teacher or student training
             entity_type = "teachers" if result.get('teachers_count') else "students"
             count = result.get('teachers_count', result.get('students_count', 0))
 
             if entity_type == "teachers":
-                message = f"Teacher model trained successfully"
+                message = "Teacher model trained successfully"
             else:
-                message = f"Model trained successfully for {section} - Year {year}"
+                message = f"Model trained successfully for {clean_section} - Year {clean_year}"
 
             return {
                 "success": True,
@@ -445,11 +623,10 @@ async def train_model(
                 "encodings_count": result.get('encodings_count', 0)
             }
         else:
-            # Determine error message based on training type
-            if not section or not year or section.strip() == '' or year.strip() == '':
+            if not clean_section and not clean_year:
                 error_msg = "Teacher model training failed. Check if teachers with images exist."
             else:
-                error_msg = f"Model training failed. Check if students with images exist for section {section}, year {year}."
+                error_msg = f"Model training failed. Check if students with images exist for section {clean_section}, year {clean_year}."
 
             raise HTTPException(
                 status_code=500,
@@ -474,11 +651,12 @@ async def test_recognition(
 ):
     """Test face recognition on an image"""
     try:
+        clean_section, clean_year = _validate_section_year_pair(section, year)
         image_data = await read_validated_image(image)
         result = recognize_face(
             image_data=image_data,
-            section=section,
-            year=year
+            section=clean_section,
+            year=clean_year
         )
         return result
 
@@ -496,11 +674,12 @@ async def test_multiple_recognition(
 ):
     """Test face recognition for multiple faces in an image"""
     try:
+        clean_section, clean_year = _validate_section_year_pair(section, year)
         image_data = await read_validated_image(image)
         results = recognize_multiple_faces(
             image_data=image_data,
-            section=section,
-            year=year
+            section=clean_section,
+            year=clean_year
         )
 
         return {
@@ -526,30 +705,34 @@ async def start_attendance(
     section: str = Form(...),
     semester: str = Form(...),
     class_name: str = Form(...),
-    duration_minutes: int = Form(60)
+    duration_minutes: int = Form(60, ge=1, le=480)
 ):
     """
     Start a new attendance session
     Automatically marks all students as absent
     """
     try:
-        parsed_subject_id = int(subject_id) if str(subject_id).strip().isdigit() else str(subject_id).strip()
+        clean_teacher_id = _validate_identifier(teacher_id, "teacher_id")
+        clean_section = _validate_identifier(section, "section", _SECTION_RE).upper()
+        clean_class_name = _validate_non_empty_text(class_name, "class_name", 64)
+        raw_subject = _validate_identifier(subject_id, "subject_id")
+        parsed_subject_id = int(raw_subject) if raw_subject.isdigit() else raw_subject
+        if isinstance(parsed_subject_id, int) and parsed_subject_id <= 0:
+            raise HTTPException(status_code=400, detail="subject_id must be positive")
         try:
             semester_int = roman_to_int(semester)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
-        print(f"\n=== API: Starting Attendance ===")
-        print(f"Received: teacher_id={teacher_id}, subject_id={parsed_subject_id}, section={section}, semester={semester_int}")
-        
+
         session = start_attendance_session(
-            teacher_id=teacher_id,
+            teacher_id=clean_teacher_id,
             subject_id=parsed_subject_id,
-            section=section,
+            section=clean_section,
             semester=semester_int,
-            class_name=class_name,
+            class_name=clean_class_name,
             duration_minutes=duration_minutes
         )
-        
+
         if session:
             return {
                 "success": True,
@@ -558,29 +741,30 @@ async def start_attendance(
             }
         else:
             raise HTTPException(status_code=400, detail="Failed to start session - no session returned")
-            
+
     except HTTPException:
         raise
     except Exception as e:
         print(f"Error in start_attendance endpoint: {type(e).__name__}")
         raise HTTPException(status_code=500, detail="Failed to start attendance session")
 
+
 @app.get("/attendance/active-session")
 async def get_active_attendance_session(
     section: str,
-    semester: int,
-    subject_id: Optional[int] = None
+    semester: int = Query(..., ge=1, le=8),
+    subject_id: Optional[int] = Query(None, ge=1)
 ):
     """
     Get the active attendance session for a section
     """
     try:
-        session = get_active_session(section, semester, subject_id)
-        
+        clean_section = _validate_identifier(section, "section", _SECTION_RE).upper()
+        session = get_active_session(clean_section, semester, subject_id)
+
         if session:
-            # Get attendance records
             records = get_session_attendance(session['session_id'])
-            
+
             return {
                 "success": True,
                 "session": session,
@@ -591,9 +775,13 @@ async def get_active_attendance_session(
                 "success": False,
                 "message": "No active session found"
             }
-            
+
+    except HTTPException:
+        raise
     except Exception as e:
+        print(f"Error in get_active_attendance_session: {type(e).__name__}")
         raise HTTPException(status_code=500, detail="Internal server error")
+
 
 @app.post("/attendance/end-session")
 async def end_attendance(
@@ -603,8 +791,9 @@ async def end_attendance(
     End an active attendance session
     """
     try:
-        success = end_attendance_session(session_id)
-        
+        clean_session_id = _validate_identifier(session_id, "session_id", _SESSION_ID_RE)
+        success = end_attendance_session(clean_session_id)
+
         if success:
             return {
                 "success": True,
@@ -612,8 +801,11 @@ async def end_attendance(
             }
         else:
             raise HTTPException(status_code=400, detail="Failed to end session")
-            
+
+    except HTTPException:
+        raise
     except Exception as e:
+        print(f"Error in end_attendance: {type(e).__name__}")
         raise HTTPException(status_code=500, detail="Internal server error")
 
 # =====================================================
@@ -624,31 +816,37 @@ async def end_attendance(
 async def mark_attendance_present(
     session_id: str = Form(...),
     enrollment_number: str = Form(...),
-    confidence: float = Form(0.0),
-    marked_by: str = Form("system")
+    confidence: float = Form(0.0, ge=0.0, le=1.0),
+    marked_by: Literal["system", "manual", "teacher_override"] = Form("system")
 ):
     """
     Mark a student as present in an active session
     """
     try:
+        clean_session_id = _validate_identifier(session_id, "session_id", _SESSION_ID_RE)
+        clean_enrollment = _validate_identifier(enrollment_number, "enrollment_number")
         record = mark_student_present(
-            session_id=session_id,
-            enrollment_number=enrollment_number,
+            session_id=clean_session_id,
+            enrollment_number=clean_enrollment,
             confidence=confidence,
             marked_by=marked_by
         )
-        
+
         if record:
             return {
                 "success": True,
-                "message": f"Student {enrollment_number} marked present",
+                "message": f"Student {clean_enrollment} marked present",
                 "record": record
             }
         else:
             raise HTTPException(status_code=400, detail="Failed to mark attendance")
-            
+
+    except HTTPException:
+        raise
     except Exception as e:
+        print(f"Error in mark_attendance_present: {type(e).__name__}")
         raise HTTPException(status_code=500, detail="Internal server error")
+
 
 @app.post("/attendance/mark-absent")
 async def mark_attendance_absent(
@@ -659,18 +857,23 @@ async def mark_attendance_absent(
     Manually mark a student as absent (teacher override)
     """
     try:
-        record = mark_student_absent(session_id, enrollment_number)
-        
+        clean_session_id = _validate_identifier(session_id, "session_id", _SESSION_ID_RE)
+        clean_enrollment = _validate_identifier(enrollment_number, "enrollment_number")
+        record = mark_student_absent(clean_session_id, clean_enrollment)
+
         if record:
             return {
                 "success": True,
-                "message": f"Student {enrollment_number} marked absent",
+                "message": f"Student {clean_enrollment} marked absent",
                 "record": record
             }
         else:
             raise HTTPException(status_code=400, detail="Failed to mark attendance")
-            
+
+    except HTTPException:
+        raise
     except Exception as e:
+        print(f"Error in mark_attendance_absent: {type(e).__name__}")
         raise HTTPException(status_code=500, detail="Internal server error")
 
 # =====================================================
@@ -688,26 +891,24 @@ async def recognize_and_mark_attendance(
     Combines face recognition with attendance marking
     """
     try:
-        # Get active session
+        clean_section = _validate_identifier(section, "section", _SECTION_RE).upper()
         try:
             semester_int = roman_to_int(year)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
-        session = get_active_session(section, semester_int)
-        
+        session = get_active_session(clean_section, semester_int)
+
         if not session:
             return {
                 "success": False,
                 "message": "No active attendance session. Teacher must start attendance first."
             }
-        
-        # Read validated image data
+
         image_data = await read_validated_image(image)
 
-        # Perform face recognition
         recognition_result = recognize_face(
             image_data=image_data,
-            section=section,
+            section=clean_section,
             year=year
         )
         
@@ -756,26 +957,24 @@ async def recognize_multiple_and_mark_attendance(
     Useful for group photos or batch attendance
     """
     try:
-        # Get active session
+        clean_section = _validate_identifier(section, "section", _SECTION_RE).upper()
         try:
             semester_int = roman_to_int(year)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
-        session = get_active_session(section, semester_int)
-        
+        session = get_active_session(clean_section, semester_int)
+
         if not session:
             return {
                 "success": False,
                 "message": "No active attendance session"
             }
-        
-        # Read validated image data
+
         image_data = await read_validated_image(image)
 
-        # Recognize all faces
         recognition_results = recognize_multiple_faces(
             image_data=image_data,
-            section=section,
+            section=clean_section,
             year=year
         )
         
@@ -825,21 +1024,26 @@ async def get_session_attendance_records(session_id: str):
     Get all attendance records for a specific session
     """
     try:
-        records = get_session_attendance(session_id)
-        
+        clean_session_id = _validate_identifier(session_id, "session_id", _SESSION_ID_RE)
+        records = get_session_attendance(clean_session_id)
+
         return {
             "success": True,
             "count": len(records),
             "records": records
         }
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
+        print(f"Error in get_session_attendance_records: {type(e).__name__}")
         raise HTTPException(status_code=500, detail="Internal server error")
+
 
 @app.get("/attendance/student/{enrollment_number}")
 async def get_student_attendance(
     enrollment_number: str,
-    subject_id: Optional[int] = None,
+    subject_id: Optional[int] = Query(None, ge=1),
     start_date: Optional[str] = None,
     end_date: Optional[str] = None
 ):
@@ -847,22 +1051,27 @@ async def get_student_attendance(
     Get attendance history for a student
     """
     try:
+        clean_enrollment = _validate_identifier(enrollment_number, "enrollment_number")
+        clean_start = _validate_iso_date(start_date, "start_date")
+        clean_end = _validate_iso_date(end_date, "end_date")
+        if clean_start and clean_end and clean_start > clean_end:
+            raise HTTPException(status_code=400, detail="start_date cannot be after end_date")
+
         records = get_student_attendance_history(
-            enrollment_number=enrollment_number,
+            enrollment_number=clean_enrollment,
             subject_id=subject_id,
-            start_date=start_date,
-            end_date=end_date
+            start_date=clean_start,
+            end_date=clean_end
         )
-        
-        # Calculate statistics
+
         total = len(records)
         present = sum(1 for r in records if r['status'] in ['present', 'late'])
         absent = sum(1 for r in records if r['status'] == 'absent')
         percentage = round(present / total * 100, 2) if total > 0 else 0.0
-        
+
         return {
             "success": True,
-            "enrollment_number": enrollment_number,
+            "enrollment_number": clean_enrollment,
             "statistics": {
                 "total_classes": total,
                 "present": present,
@@ -871,15 +1080,19 @@ async def get_student_attendance(
             },
             "records": records
         }
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
+        print(f"Error in get_student_attendance: {type(e).__name__}")
         raise HTTPException(status_code=500, detail="Internal server error")
+
 
 @app.get("/attendance/subject-stats")
 async def get_subject_stats(
     section: str,
-    semester: int,
-    subject_id: int,
+    semester: int = Query(..., ge=1, le=8),
+    subject_id: int = Query(..., ge=1),
     start_date: Optional[str] = None,
     end_date: Optional[str] = None
 ):
@@ -887,24 +1100,34 @@ async def get_subject_stats(
     Get attendance statistics for a subject
     """
     try:
+        clean_section = _validate_identifier(section, "section", _SECTION_RE).upper()
+        clean_start = _validate_iso_date(start_date, "start_date")
+        clean_end = _validate_iso_date(end_date, "end_date")
+        if clean_start and clean_end and clean_start > clean_end:
+            raise HTTPException(status_code=400, detail="start_date cannot be after end_date")
+
         stats = get_subject_attendance_stats(
-            section=section,
+            section=clean_section,
             semester=semester,
             subject_id=subject_id,
-            start_date=start_date,
-            end_date=end_date
+            start_date=clean_start,
+            end_date=clean_end
         )
-        
+
         return {
             "success": True,
-            "section": section,
+            "section": clean_section,
             "semester": semester,
             "subject_id": subject_id,
             "statistics": stats
         }
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
+        print(f"Error in get_subject_stats: {type(e).__name__}")
         raise HTTPException(status_code=500, detail="Internal server error")
+
 
 @app.get("/attendance/daily-report")
 async def get_daily_report(
@@ -915,64 +1138,79 @@ async def get_daily_report(
     Get attendance report for a specific date
     """
     try:
-        report = get_daily_attendance_report(date, section)
-        
+        clean_date = _validate_iso_date(date, "date")
+        clean_section = _validate_identifier(section, "section", _SECTION_RE).upper() if section else None
+        report = get_daily_attendance_report(clean_date, clean_section)
+
         return {
             "success": True,
-            "date": date,
-            "section": section,
+            "date": clean_date,
+            "section": clean_section,
             "sessions": report
         }
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
+        print(f"Error in get_daily_report: {type(e).__name__}")
         raise HTTPException(status_code=500, detail="Internal server error")
+
 
 @app.get("/attendance/low-attendance")
 async def get_low_attendance_list(
     section: str,
-    semester: int,
-    subject_id: int,
-    threshold: float = 75.0
+    semester: int = Query(..., ge=1, le=8),
+    subject_id: int = Query(..., ge=1),
+    threshold: float = Query(75.0, ge=0.0, le=100.0)
 ):
     """
     Get students with attendance below threshold
     """
     try:
+        clean_section = _validate_identifier(section, "section", _SECTION_RE).upper()
         students = get_low_attendance_students(
-            section=section,
+            section=clean_section,
             semester=semester,
             subject_id=subject_id,
             threshold=threshold
         )
-        
+
         return {
             "success": True,
             "threshold": threshold,
             "count": len(students),
             "students": students
         }
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
+        print(f"Error in get_low_attendance_list: {type(e).__name__}")
         raise HTTPException(status_code=500, detail="Internal server error")
+
 
 @app.post("/attendance/update-summary")
 async def update_summary(
     enrollment_number: str = Form(...),
-    subject_id: int = Form(...),
-    semester: int = Form(...)
+    subject_id: int = Form(..., ge=1),
+    semester: int = Form(..., ge=1, le=8)
 ):
     """
     Manually trigger attendance summary update for a student
     """
     try:
-        update_attendance_summary(enrollment_number, subject_id, semester)
-        
+        clean_enrollment = _validate_identifier(enrollment_number, "enrollment_number")
+        update_attendance_summary(clean_enrollment, subject_id, semester)
+
         return {
             "success": True,
             "message": "Attendance summary updated"
         }
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
+        print(f"Error in update_summary: {type(e).__name__}")
         raise HTTPException(status_code=500, detail="Internal server error")
 
 # =====================================================
@@ -991,11 +1229,12 @@ async def debug_students(section: str = None, year: str = None):
     try:
         from db import get_all_students, get_students_by_section_year
 
-        if section and year:
-            students = get_students_by_section_year(section, year)
+        if section or year:
+            clean_section, clean_year = _validate_section_year_pair(section or "", year or "")
+            students = get_students_by_section_year(clean_section, clean_year)
             return {
-                "section": section,
-                "year": year,
+                "section": clean_section,
+                "year": clean_year,
                 "count": len(students),
                 "students": students
             }
@@ -1037,15 +1276,15 @@ async def debug_files(section: str = None, year: str = None):
         from db import get_images_by_section_year
 
         if section and year:
-            images = get_images_by_section_year(section, year)
+            clean_section, clean_year = _validate_section_year_pair(section, year)
+            images = get_images_by_section_year(clean_section, clean_year)
             return {
-                "section": section,
-                "year": year,
+                "section": clean_section,
+                "year": clean_year,
                 "count": len(images),
                 "images": images
             }
-        else:
-            return {"error": "Please provide section and year parameters"}
+        raise HTTPException(status_code=400, detail="Please provide both section and year parameters")
     except HTTPException:
         raise
     except Exception:
@@ -1053,7 +1292,7 @@ async def debug_files(section: str = None, year: str = None):
 
 
 @app.get("/debug/attendance-sessions")
-async def debug_attendance_sessions(section: str = None, semester: int = None):
+async def debug_attendance_sessions(section: str = None, semester: Optional[int] = Query(None, ge=1, le=8)):
     """Debug endpoint to check attendance sessions (disabled by default)"""
     _require_debug_enabled()
     try:
@@ -1062,9 +1301,10 @@ async def debug_attendance_sessions(section: str = None, semester: int = None):
         query = supabase.table("attendance_sessions").select("*")
 
         if section:
-            query = query.eq("section", section.upper())
+            clean_section = _validate_identifier(section, "section", _SECTION_RE).upper()
+            query = query.eq("section", clean_section)
 
-        if semester:
+        if semester is not None:
             query = query.eq("semester", semester)
 
         result = query.order("start_time", desc=True).execute()

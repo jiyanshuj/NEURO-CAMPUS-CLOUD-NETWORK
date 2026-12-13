@@ -13,6 +13,12 @@ supabase: Optional[Client] = (
     create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABASE_KEY) else None
 )
 
+
+def _require_supabase() -> Client:
+    if supabase is None:
+        raise RuntimeError("Supabase client is not configured")
+    return supabase
+
 def ensure_bucket_exists(bucket_name: str, public: bool = True) -> bool:
     """
     Ensure a storage bucket exists
@@ -94,10 +100,10 @@ def upload_to_supabase_storage(file_data: bytes, bucket: str, path: str) -> Opti
             
             # Delete existing file first
             try:
-                supabase.storage.from_(bucket).remove([path])
+                _require_supabase().storage.from_(bucket).remove([path])
                 print(f"Deleted existing file: {path}")
-            except:
-                pass
+            except Exception as rm_err:
+                print(f"Warning: could not remove existing storage file: {type(rm_err).__name__}")
             
             # Try upload again
             result = supabase.storage.from_(bucket).upload(
@@ -113,9 +119,7 @@ def upload_to_supabase_storage(file_data: bytes, bucket: str, path: str) -> Opti
         return public_url
         
     except Exception as e:
-        print(f"Error uploading to Supabase Storage: {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"Error uploading to Supabase Storage: {type(e).__name__}")
         return None
 
 def download_from_supabase_storage(bucket: str, path: str) -> Optional[bytes]:
@@ -144,7 +148,10 @@ def _parse_year(year: str) -> int:
     }
     raw = str(year).strip()
     try:
-        return int(raw)
+        val = int(raw)
+        if not 1 <= val <= 8:
+            raise ValueError(f"Invalid year/semester value: {year}")
+        return val
     except ValueError:
         upper = raw.upper()
         if upper in roman_map:
@@ -168,9 +175,7 @@ def get_students_by_section_year(section: str, year: str) -> List[Dict]:
         print(f"Found {len(result.data) if result.data else 0} students for section={section}, year={year}")
         return result.data if result.data else []
     except Exception as e:
-        print(f"Error getting students: {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"Error getting students: {type(e).__name__}")
         return []
 
 def get_all_students() -> List[Dict]:
@@ -303,9 +308,7 @@ def get_all_teacher_images() -> List[Dict]:
         return all_images
 
     except Exception as e:
-        print(f"Error getting all teacher images: {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"Error getting all teacher images: {type(e).__name__}")
         return []
 
 def get_images_by_section_year(section: str, year: str) -> List[Dict]:
@@ -359,9 +362,7 @@ def get_images_by_section_year(section: str, year: str) -> List[Dict]:
         return all_images
         
     except Exception as e:
-        print(f"Error getting images by section/year: {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"Error getting images by section/year: {type(e).__name__}")
         return []
 
 # Model Storage Functions
@@ -405,8 +406,9 @@ def get_model_path(section: str, year: str) -> Optional[str]:
 def health_check() -> bool:
     """Check if database connection is working"""
     try:
-        supabase.table("students").select("enrollment_number").limit(1).execute()
+        client = _require_supabase()
+        client.table("students").select("enrollment_number").limit(1).execute()
         return True
     except Exception as e:
-        print(f"Database health check failed: {e}")
+        print(f"Database health check failed: {type(e).__name__}")
         return False

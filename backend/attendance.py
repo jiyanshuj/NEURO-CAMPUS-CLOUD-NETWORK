@@ -76,9 +76,7 @@ def start_attendance_session(
         return None
         
     except Exception as e:
-        print(f"Error starting attendance session: {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"Error starting attendance session: {type(e).__name__}")
         return None
 
 
@@ -196,9 +194,7 @@ def mark_student_present(
         return None
         
     except Exception as e:
-        print(f"Error marking attendance: {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"Error marking attendance: {type(e).__name__}")
         return None
 
 
@@ -381,9 +377,7 @@ def get_subject_attendance_stats(
         }
         
     except Exception as e:
-        print(f"Error getting subject attendance stats: {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"Error getting subject attendance stats: {type(e).__name__}")
         return {"total_classes": 0, "students": []}
 
 
@@ -522,6 +516,4 @@ def update_attendance_summary(enrollment_number: str, subject_id: int, semester:
         print(f"✓ Summary updated for {enrollment_number}: {percentage}%")
         
     except Exception as e:
-        print(f"Error updating attendance summary: {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"Error updating attendance summary: {type(e).__name__}")

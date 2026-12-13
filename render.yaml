@@ -24,5 +24,7 @@ services:
         sync: false
       - key: ATTENDANCE_API_TOKEN
         sync: false
+      - key: CLERK_ISSUER
+        sync: false
       - key: ENABLE_DEBUG_ENDPOINTS
         value: "false"
