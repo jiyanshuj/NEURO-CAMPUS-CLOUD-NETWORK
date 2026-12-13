@@ -1,3 +1,4 @@
+import ipaddress
 import os
 import re
 import secrets
@@ -54,16 +55,31 @@ def upload_to_cloudinary(image_data: bytes, folder: str, filename: str) -> Optio
         }
         
     except Exception as e:
-        print(f"Error uploading to Cloudinary: {e}")
+        print(f"Error uploading to Cloudinary: {type(e).__name__}")
         return None
 
+
+def _is_safe_public_hostname(hostname: str) -> bool:
+    """Reject localhost, internal hostnames, and private/loopback/link-local IP literals."""
+    if not hostname:
+        return False
+    lower = hostname.strip().lower().rstrip(".")
+    if lower in ("localhost",) or lower.endswith((".local", ".internal", ".localhost")):
+        return False
+    try:
+        ip = ipaddress.ip_address(lower)
+        return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified)
+    except ValueError:
+        return True
+
+
 def download_from_url(url: str) -> Optional[bytes]:
-    """Download image from an allowlisted HTTPS URL with size bounds."""
+    """Download image from an allowlisted public HTTPS URL with size bounds."""
     try:
         import requests
 
         parsed = urlparse(url or "")
-        if parsed.scheme != "https" or not parsed.netloc:
+        if parsed.scheme != "https" or not parsed.netloc or not _is_safe_public_hostname(parsed.hostname or ""):
             return None
 
         response = requests.get(url, timeout=10, stream=True)
@@ -80,7 +96,7 @@ def download_from_url(url: str) -> Optional[bytes]:
         return b"".join(chunks)
 
     except Exception as e:
-        print(f"Error downloading from URL: {e}")
+        print(f"Error downloading from URL: {type(e).__name__}")
         return None
 
 

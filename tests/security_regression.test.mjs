@@ -103,15 +103,26 @@ test("All .gitignore files exclude .env and .env.example files contain placehold
     "NEURO_CAMPUS/.env.example",
     "backend/.env.example",
     "AutoSlideX/backend/.env.example",
+    "AutoSlideX/frontend/.env.example",
     "PaperVista/backend/.env.example",
+    "PaperVista/frontend/.env.example",
+    "Kardivo/backend/.env.example",
+    "Kardivo/frontend/.env.example",
     "Smart Career Guidance System/backend/.env.example",
+    "Smart Career Guidance System/frontend/.env.example",
   ]) {
     const content = read(ex);
     assert.doesNotMatch(content, /eyJ[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{20,}|sk_(test|live)_[A-Za-z0-9]{10,}/, `${ex} contains real secret pattern`);
   }
+
+  const careerFrontendEnvPath = path.join(ROOT, "Smart Career Guidance System/frontend/.env");
+  if (fs.existsSync(careerFrontendEnvPath)) {
+    const feEnv = fs.readFileSync(careerFrontendEnvPath, "utf8");
+    assert.doesNotMatch(feEnv, /^(CLERK_SECRET_KEY|GEMINI_API_KEY|SECRET_KEY|SUPABASE_SERVICE_KEY)=/m);
+  }
 });
 
-test("NEURO_CAMPUS FaceAdminPanel.jsx requires Clerk authentication and limits PII display", () => {
+test("NEURO_CAMPUS FaceAdminPanel.jsx requires Clerk authentication, passes getToken, and limits PII display", () => {
   const faceAdmin = read("NEURO_CAMPUS/src/face-admin/FaceAdminPanel.jsx");
   const teacherFace = read("NEURO_CAMPUS/src/face-admin/TeacherFaceAdmin.jsx");
   const studentFace = read("NEURO_CAMPUS/src/face-admin/StudentFaceAdmin.jsx");
@@ -119,9 +130,27 @@ test("NEURO_CAMPUS FaceAdminPanel.jsx requires Clerk authentication and limits P
   assert.match(faceAdmin, /useAuth/);
   assert.match(faceAdmin, /<SignIn\b/);
   assert.match(faceAdmin, /!isSignedIn/);
+  assert.match(faceAdmin, /getToken=\{getToken\}/);
+  assert.match(studentFace, /buildApiHeaders/);
+  assert.match(teacherFace, /buildApiHeaders/);
   assert.doesNotMatch(teacherFace, /teacher\.salary/);
   assert.match(teacherFace, /if\s*\(\s*!response\.ok\s*\)/);
   assert.match(studentFace, /if\s*\(\s*!response\.ok\s*\)/);
+});
+
+test("NEURO_CAMPUS dead code files are removed and RoleSignInDrawer does not harvest DB passwords", () => {
+  assert.equal(fs.existsSync(path.join(ROOT, "NEURO_CAMPUS/src/components1/Attendance.jsx")), false);
+  assert.equal(fs.existsSync(path.join(ROOT, "NEURO_CAMPUS/src/pages/AdminLogin.jsx")), false);
+
+  const drawer = read("NEURO_CAMPUS/src/components/RoleSignInDrawer.jsx");
+  assert.doesNotMatch(drawer, /fetchRandomDemoFromDb/);
+  assert.doesNotMatch(drawer, /Yugyug@123|123@123/);
+
+  const adminPanel = read("NEURO_CAMPUS/src/components/AdminPanel.jsx");
+  assert.match(adminPanel, /isAuthorizedAdmin/);
+
+  const kardivoHero = read("Kardivo/frontend/src/component/hero.jsx");
+  assert.match(kardivoHero, /w\.opener\s*=\s*null/);
 });
 
 test("NEURO_CAMPUS Admin Guest Mode redacts plaintext passwords in TeachersTable and StudentsTable", () => {

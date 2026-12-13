@@ -37,13 +37,12 @@ def load_image_from_url(url: str) -> Optional[np.ndarray]:
         print(f"Error loading image from URL: {e}")
         return None
 
-def extract_face_encodings(image_url: str, num_jitters: int = 5) -> List[np.ndarray]:
+def extract_face_encodings(image_url: str) -> List[np.ndarray]:
     """
     Extract 128-D SFace face encodings from an image URL without CMake/dlib
     
     Args:
         image_url: URL of the image
-        num_jitters: Retained for API compatibility
         
     Returns:
         List of face encodings (128-dimensional vectors)
@@ -114,7 +113,7 @@ def train_teacher_face_model() -> Optional[Dict]:
             print(f"    Image: {image_url[-50:]}")  # Show last 50 chars of URL
             
             # Extract face encodings with balanced quality
-            encodings = extract_face_encodings(image_url, num_jitters=5)
+            encodings = extract_face_encodings(image_url)
             
             # Add each encoding
             if encodings:
@@ -228,9 +227,7 @@ def train_teacher_face_model() -> Optional[Dict]:
         }
         
     except Exception as e:
-        print(f"\n❌ ERROR training teacher model: {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"\n❌ ERROR training teacher model: {type(e).__name__}")
         return None
 
 def train_face_model(section: str, year: str) -> Optional[Dict]:
@@ -289,8 +286,8 @@ def train_face_model(section: str, year: str) -> Optional[Dict]:
             print(f"\n[{idx}/{len(images)}] Processing: {student_name} ({student_enrollment})")
             print(f"    Image: {image_url[-50:]}")  # Show last 50 chars of URL
             
-            # Extract face encodings with balanced quality (num_jitters=5 for training)
-            encodings = extract_face_encodings(image_url, num_jitters=5)
+            # Extract face encodings with balanced quality
+            encodings = extract_face_encodings(image_url)
             
             # Add each encoding
             if encodings:
@@ -390,7 +387,5 @@ def train_face_model(section: str, year: str) -> Optional[Dict]:
         }
         
     except Exception as e:
-        print(f"\n❌ ERROR training model: {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"\n❌ ERROR training model: {type(e).__name__}")
         return None

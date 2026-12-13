@@ -84,9 +84,7 @@ def load_model(section: str, year: str) -> Optional[Dict]:
         return model_data
         
     except Exception as e:
-        print(f"[LOAD MODEL ERROR] {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"[LOAD MODEL ERROR] {type(e).__name__}")
         return None
 
 def extract_face_encoding_from_bytes(image_data: bytes, verbose: bool = False) -> Optional[np.ndarray]:
@@ -213,14 +211,14 @@ def recognize_face(image_data: bytes, section: str, year: str, tolerance: float 
             }
         
     except Exception as e:
-        print(f"[RECOGNIZE FACE ERROR] {e}")
+        print(f"[RECOGNIZE FACE ERROR] {type(e).__name__}")
         return {
             'name': 'Unknown',
             'id': 'N/A',
             'role': 'Unknown',
             'color': 'red',
             'confidence': 0.0,
-            'message': f'Recognition error: {str(e)}'
+            'message': 'Recognition error occurred'
         }
 
 def recognize_multiple_faces(image_data: bytes, section: str, year: str, tolerance: float = 0.5) -> list:
@@ -313,7 +311,5 @@ def recognize_multiple_faces(image_data: bytes, section: str, year: str, toleran
         return results
         
     except Exception as e:
-        print(f"[RECOGNIZE MULTIPLE ERROR] {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"[RECOGNIZE MULTIPLE ERROR] {type(e).__name__}")
         return []
