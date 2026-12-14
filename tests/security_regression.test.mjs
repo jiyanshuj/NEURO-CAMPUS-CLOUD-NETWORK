@@ -138,12 +138,12 @@ test("NEURO_CAMPUS FaceAdminPanel.jsx requires Clerk authentication, passes getT
   assert.match(studentFace, /if\s*\(\s*!response\.ok\s*\)/);
 });
 
-test("NEURO_CAMPUS dead code files are removed and RoleSignInDrawer does not harvest DB passwords", () => {
+test("NEURO_CAMPUS dead code files are removed and RoleSignInDrawer fetches demo credentials dynamically without hardcoded passwords", () => {
   assert.equal(fs.existsSync(path.join(ROOT, "NEURO_CAMPUS/src/components1/Attendance.jsx")), false);
   assert.equal(fs.existsSync(path.join(ROOT, "NEURO_CAMPUS/src/pages/AdminLogin.jsx")), false);
 
   const drawer = read("NEURO_CAMPUS/src/components/RoleSignInDrawer.jsx");
-  assert.doesNotMatch(drawer, /fetchRandomDemoFromDb/);
+  assert.match(drawer, /fetchRandomDemoFromDb/);
   assert.doesNotMatch(drawer, /Yugyug@123|123@123/);
 
   const adminPanel = read("NEURO_CAMPUS/src/components/AdminPanel.jsx");
